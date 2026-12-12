@@ -211,12 +211,14 @@ class _HomeScreenState extends State<HomeScreen> {
           key: _scaffoldKey,
           drawer: AppDrawer(bridge: b, onSaveLog: _saveLog),
           appBar: AppBar(
-            toolbarHeight: 48,
-            titleSpacing: 4,
+            // Same places as File Manager's title bar: default height, title 10dp from the menu button
+            titleSpacing: 0,
+            centerTitle: false,
             title: Row(
               children: [
-                const Text('Games', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
                 const SizedBox(width: 10),
+                const Text('Games', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: -0.5)),
+                const SizedBox(width: 8),
                 if (b.loaded && b.apps.isNotEmpty)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -261,7 +263,8 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+                  // File Manager's address bar: 48dp tall, 16dp from the sides, 8dp above and below
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: _SearchBar(
                     controller: _search,
                     focusNode: _searchFocus,
@@ -287,7 +290,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (b.grid) {
       return GridView.builder(
-        padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
           maxCrossAxisExtent: 112,
           mainAxisSpacing: 6,
@@ -306,7 +309,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       itemCount: apps.length,
       separatorBuilder: (_, _) => const SizedBox(height: 4),
       itemBuilder: (_, i) => AppListRow(
@@ -333,17 +336,21 @@ class _SearchBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      height: 40,
+      height: 48,
       decoration: BoxDecoration(
-        color: theme.cardColor.withAlpha(140),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: theme.dividerColor.withAlpha(30)),
+        color: theme.colorScheme.surfaceContainerHighest.withAlpha(89),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.dividerColor.withAlpha(26)),
       ),
       child: Row(
         children: [
-          const SizedBox(width: 16),
-          Icon(Icons.search_rounded, size: 22, color: theme.iconTheme.color?.withAlpha(150)),
-          const SizedBox(width: 12),
+          // The 48dp box File Manager's volume button takes
+          SizedBox(
+            width: 48,
+            child: Icon(Icons.search_rounded, size: 20, color: theme.colorScheme.onSurface.withAlpha(153)),
+          ),
+          // Its path segments are padded 8dp
+          const SizedBox(width: 8),
           Expanded(
             // A one-line field has no use for Up/Down: let the D-pad leave it
             child: CallbackShortcuts(
@@ -358,7 +365,7 @@ class _SearchBar extends StatelessWidget {
                 textInputAction: TextInputAction.search,
                 textAlignVertical: TextAlignVertical.center,
                 onSubmitted: (_) => onDown(),
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.primary),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: theme.colorScheme.primary),
                 decoration: InputDecoration(
                   hintText: hint,
                   filled: false,
@@ -366,9 +373,9 @@ class _SearchBar extends StatelessWidget {
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
                   isCollapsed: true,
-                  // The theme pads its fields for a 48dp box: in this short bar that pushed the text up
+                  // The theme's field padding pushed the text up: the bar centers it
                   contentPadding: EdgeInsets.zero,
-                  hintStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: theme.hintColor),
+                  hintStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: theme.hintColor),
                 ),
               ),
             ),
