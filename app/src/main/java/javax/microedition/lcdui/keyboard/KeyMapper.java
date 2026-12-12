@@ -394,6 +394,9 @@ public class KeyMapper {
 		map.append(KeyEvent.KEYCODE_DPAD_RIGHT, KEY_RIGHT);
 		map.append(KeyEvent.KEYCODE_ENTER, KEY_FIRE);
 		map.append(KeyEvent.KEYCODE_DEL, KEY_CLEAR);
+		// Gamepad: A confirms, Start is the left soft key
+		map.put(KeyEvent.KEYCODE_BUTTON_A, KEY_FIRE);
+		map.put(KeyEvent.KEYCODE_BUTTON_START, KEY_SOFT_LEFT);
 		return map;
 	}
 }
