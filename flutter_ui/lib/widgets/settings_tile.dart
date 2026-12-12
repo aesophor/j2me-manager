@@ -47,6 +47,8 @@ class SettingsTile extends StatelessWidget {
       autofocus: autofocus,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14),
       visualDensity: const VisualDensity(vertical: -1),
+      // A row without a subtitle is as tall as one with a one-line subtitle
+      minTileHeight: 68,
       leading: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
