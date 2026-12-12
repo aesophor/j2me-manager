@@ -1,43 +1,132 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../bridge.dart';
 
-/// The MIDlet's own icon on a tinted rounded tile (nfile's file-type tile).
-/// J2ME icons are tiny pixel art, so they are scaled without smoothing.
-class AppIcon extends StatelessWidget {
+/// The MIDlet's own icon, zoomed to fill a rounded tile (nfile's file-type tile). The
+/// transparent border many icons carry is cropped away first, so the artwork itself reaches
+/// the edges. J2ME icons are tiny pixel art, so they are scaled without smoothing.
+class AppIcon extends StatefulWidget {
   final MidletApp app;
   final double size;
   const AppIcon({super.key, required this.app, required this.size});
 
   @override
+  State<AppIcon> createState() => _AppIconState();
+}
+
+/// A decoded icon and the box around its visible pixels.
+class _Art {
+  final ui.Image image;
+  final Rect bounds;
+  const _Art(this.image, this.bounds);
+}
+
+class _AppIconState extends State<AppIcon> {
+  // Keyed by path + modification time: a reinstall can change the file behind the same path
+  static final _cache = <String, Future<_Art?>>{};
+  _Art? _art;
+  String? _key;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(AppIcon old) {
+    super.didUpdateWidget(old);
+    if (old.app.icon != widget.app.icon) _load();
+  }
+
+  void _load() {
+    final path = widget.app.icon;
+    if (path == null) {
+      setState(() => _art = null);
+      return;
+    }
+    final file = File(path);
+    final String key;
+    try {
+      key = '$path@${file.lastModifiedSync().millisecondsSinceEpoch}';
+    } on FileSystemException {
+      setState(() => _art = null);
+      return;
+    }
+    if (key == _key) return;
+    _key = key;
+    if (_cache.length > 300) _cache.clear();
+    _cache.putIfAbsent(key, () => _decode(file)).then((art) {
+      if (mounted && _key == key) setState(() => _art = art);
+    });
+  }
+
+  static Future<_Art?> _decode(File file) async {
+    try {
+      final codec = await ui.instantiateImageCodec(await file.readAsBytes());
+      final image = (await codec.getNextFrame()).image;
+      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (data == null) return _Art(image, Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()));
+      final w = image.width, h = image.height;
+      var left = w, top = h, right = -1, bottom = -1;
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          if (data.getUint8((y * w + x) * 4 + 3) > 16) {
+            if (x < left) left = x;
+            if (x > right) right = x;
+            if (y < top) top = y;
+            if (y > bottom) bottom = y;
+          }
+        }
+      }
+      if (right < left) return null; // fully transparent
+      return _Art(image, Rect.fromLTRB(left.toDouble(), top.toDouble(), right + 1.0, bottom + 1.0));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final size = widget.size;
     final primary = Theme.of(context).colorScheme.primary;
-    final fallback = Icon(Icons.videogame_asset_rounded, size: size * 0.55, color: primary);
-    final path = app.icon;
+    final art = _art;
     return Container(
       width: size,
       height: size,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(color: primary.withAlpha(26), borderRadius: BorderRadius.circular(size * 0.25)),
       alignment: Alignment.center,
-      child: path == null
-          ? fallback
-          : Padding(
-              padding: EdgeInsets.all(size * 0.14),
-              child: Image.file(
-                File(path),
-                fit: BoxFit.contain,
-                width: double.infinity,
-                height: double.infinity,
-                filterQuality: FilterQuality.none,
-                gaplessPlayback: true,
-                errorBuilder: (_, _, _) => fallback,
-              ),
-            ),
+      child: art == null
+          ? Icon(Icons.videogame_asset_rounded, size: size * 0.55, color: primary)
+          : CustomPaint(size: Size.square(size), painter: _ArtPainter(art)),
     );
   }
+}
+
+class _ArtPainter extends CustomPainter {
+  final _Art art;
+  const _ArtPainter(this.art);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final b = art.bounds;
+    final ratio = b.width / b.height;
+    // Near-square art fills the tile (a sliver is cropped); a wide or tall logo is shown whole
+    final cover = ratio > 0.8 && ratio < 1.25;
+    final scale = cover
+        ? (size.width / b.width > size.height / b.height ? size.width / b.width : size.height / b.height)
+        : (size.width / b.width < size.height / b.height ? size.width / b.width : size.height / b.height);
+    final dst = Rect.fromCenter(center: size.center(Offset.zero), width: b.width * scale, height: b.height * scale);
+    canvas.drawImageRect(art.image, b, dst, Paint()..filterQuality = FilterQuality.none);
+  }
+
+  @override
+  bool shouldRepaint(_ArtPainter old) => old.art != art;
 }
 
 /// Shared tap / long-press / keyboard handling and focus ring for both layouts.
