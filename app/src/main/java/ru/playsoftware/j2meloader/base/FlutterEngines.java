@@ -60,11 +60,15 @@ public final class FlutterEngines {
 	}
 
 	/**
-	 * System bar insets have one owner: BaseActivity pads the content view and consumes them, the
-	 * Flutter side ignores its own (WindowFrame in flutter_ui). The padded strip shows the window
-	 * background, so Flutter reports its page color here ("j2me/window" setColor) to make them one.
+	 * System bar insets have one owner: BaseActivity pads the content view and hands Flutter only
+	 * the keyboard inset, with the bars zeroed; WindowFrame in flutter_ui drops any padding left.
+	 * The padded strip shows the window background, so Flutter reports its page color here
+	 * ("j2me/window" setColor) to make them one.
 	 */
 	public static void bindWindow(Activity activity, FlutterEngine engine) {
+		if (activity instanceof BaseActivity base) {
+			base.forwardImeInsets();
+		}
 		WeakReference<Activity> ref = new WeakReference<>(activity);
 		if (lastColor != null) {
 			// Dart only reports a change: a new activity starts from the color it last sent

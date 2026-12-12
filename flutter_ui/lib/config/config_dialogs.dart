@@ -275,7 +275,8 @@ Future<List<int>?> showFontSizesDialog(BuildContext context, ConfigBridge b) {
   );
 }
 
-/// Resolution presets: pick one; custom ones can be edited or deleted.
+/// Resolution presets: pick one; custom ones can be edited or deleted from their ⋮ button
+/// (Right from the row), or with long-press, the Menu key or Shift/Alt+Enter on the row.
 Future<(int, int)?> showPresetsDialog(BuildContext context, ConfigBridge b) {
   // Focus starts on the current resolution when it is in the list
   final current = b.presets.indexOf('${b.i('ScreenWidth')} x ${b.i('ScreenHeight')}');
@@ -294,22 +295,41 @@ Future<(int, int)?> showPresetsDialog(BuildContext context, ConfigBridge b) {
             itemBuilder: (_, i) {
               final p = b.presets[i];
               final custom = b.customPresets.contains(p);
-              return ListTile(
+              final menu = GlobalKey<PopupMenuButtonState<int>>();
+              final tile = ListTile(
                 autofocus: i == (current < 0 ? 0 : current),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 leading: Icon(custom ? Icons.bookmark_rounded : Icons.aspect_ratio_rounded, size: 20),
                 title: Text(p, style: const TextStyle(fontWeight: FontWeight.w600)),
-                trailing: custom
-                    ? PopupMenuButton<int>(
-                        icon: const Icon(Icons.more_vert),
-                        onSelected: (v) => v == 0 ? _editPreset(ctx, b, p) : _deletePreset(ctx, b, p),
-                        itemBuilder: (_) => [
-                          ContextMenu.item(0, Icons.edit_outlined, b.s('edit')),
-                          ContextMenu.destructive(1, Icons.delete_outline_rounded, b.s('action_context_delete')),
-                        ],
-                      )
-                    : null,
                 onTap: () => Navigator.pop(ctx, parseResolution(p)),
+                onLongPress: custom ? () => menu.currentState?.showButtonMenu() : null,
+              );
+              if (!custom) return tile;
+              // The button sits beside the row (not in its trailing slot) so Right reaches it
+              return Row(
+                children: [
+                  Expanded(
+                    child: Focus(
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      onKeyEvent: (_, e) {
+                        if (!isMenuKey(e)) return KeyEventResult.ignored;
+                        menu.currentState?.showButtonMenu();
+                        return KeyEventResult.handled;
+                      },
+                      child: tile,
+                    ),
+                  ),
+                  PopupMenuButton<int>(
+                    key: menu,
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: (v) => v == 0 ? _editPreset(ctx, b, p) : _deletePreset(ctx, b, p),
+                    itemBuilder: (_) => [
+                      ContextMenu.item(0, Icons.edit_outlined, b.s('edit')),
+                      ContextMenu.destructive(1, Icons.delete_outline_rounded, b.s('action_context_delete')),
+                    ],
+                  ),
+                ],
               );
             },
           ),
@@ -318,6 +338,18 @@ Future<(int, int)?> showPresetsDialog(BuildContext context, ConfigBridge b) {
       ),
     ),
   );
+}
+
+/// Menu key, or Shift/Alt + Enter / D-pad center: opens a row's context menu.
+bool isMenuKey(KeyEvent e) {
+  if (e is! KeyDownEvent) return false;
+  if (e.logicalKey == LogicalKeyboardKey.contextMenu) return true;
+  final enter =
+      e.logicalKey == LogicalKeyboardKey.enter ||
+      e.logicalKey == LogicalKeyboardKey.numpadEnter ||
+      e.logicalKey == LogicalKeyboardKey.select;
+  final kb = HardwareKeyboard.instance;
+  return enter && (kb.isShiftPressed || kb.isAltPressed);
 }
 
 (int, int)? parseResolution(String p) {
@@ -458,7 +490,7 @@ Future<void> showShaderTuneDialog(BuildContext context, ConfigBridge b) {
                     if (shader.settings[i] case final st?) values[i] = st.def;
                   }
                 }),
-                child: const Text('Reset'),
+                child: Text(b.s('reset', 'Reset')),
               ),
               const Spacer(),
               _actions(ctx, b, () {

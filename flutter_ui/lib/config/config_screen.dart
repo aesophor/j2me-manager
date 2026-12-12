@@ -190,14 +190,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
   }
 
   /// Font file / soundbank: null means the default entry.
-  Widget _fileChoice(
-    IconData icon,
-    String key,
-    String title,
-    String defaultLabel,
-    List<String> files, {
-    VoidCallback? onBrowse,
-  }) {
+  Widget _fileChoice(IconData icon, String key, String title, String defaultLabel, List<String> files) {
     final current = b.str(key);
     final entries = [defaultLabel, ...files];
     if (current != null && !files.contains(current)) entries.insert(1, current); // keep a missing file's name
@@ -206,10 +199,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
       icon: icon,
       title: title,
       subtitle: entries[index < 0 ? 0 : index],
-      interactiveTrailing: onBrowse != null,
-      trailing: onBrowse == null
-          ? const _Chevron()
-          : _TrailingButton(icon: Icons.folder_open_rounded, onPressed: onBrowse),
+      trailing: const _Chevron(),
       onTap: () async {
         final picked = await showChoiceDialog(context, title: title, entries: entries, selected: index);
         if (picked != null) b.set(key, picked == 0 ? null : entries[picked]);
@@ -269,6 +259,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (b.missingApp != null) return _MissingApp(b: b);
     if (!b.loaded) return const Scaffold();
     final theme = Theme.of(context);
     final mode = b.i('GraphicsMode');
@@ -358,20 +349,13 @@ class _ConfigScreenState extends State<ConfigScreen> {
               _switch(Icons.blur_on_rounded, 'ScreenFilter', b.s('PREF_FILTER')),
               _switch(Icons.bolt_rounded, 'ImmediateMode', b.s('PREF_IMMEDIATE')),
               _choice(Icons.memory_rounded, 'GraphicsMode', b.s('pref_graphics_mode_title'), b.array('graphicsMode')),
-              if (mode == 1 && shader != null)
+              // Tuning and the files page are rows of their own: buttons inside a row can't get D-pad focus
+              if (mode == 1 && shader != null) ...[
                 SettingsTile(
                   icon: Icons.auto_awesome_outlined,
                   title: b.s('PREF_SHADER_FILTER'),
                   subtitle: shader.name,
-                  interactiveTrailing: true,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (b.shaderValues != null)
-                        _TrailingButton(icon: Icons.tune_rounded, onPressed: () => showShaderTuneDialog(context, b)),
-                      _TrailingButton(icon: Icons.folder_open_rounded, onPressed: () => _openFiles('shaders')),
-                    ],
-                  ),
+                  trailing: const _Chevron(),
                   onTap: () async {
                     final picked = await showChoiceDialog(
                       context,
@@ -382,6 +366,15 @@ class _ConfigScreenState extends State<ConfigScreen> {
                     if (picked != null) await b.setShader(picked);
                   },
                 ),
+                if (b.shaderValues != null)
+                  _link(Icons.tune_rounded, b.s('shader_tuning'), () => showShaderTuneDialog(context, b)),
+                _link(
+                  Icons.folder_open_rounded,
+                  b.s('shaders'),
+                  () => _openFiles('shaders'),
+                  subtitle: b.s('config_files_shader_help'),
+                ),
+              ],
               if (mode == 0 || mode == 3)
                 _switch(Icons.splitscreen_outlined, 'ParallelRedrawScreen', b.s('parallel_screen_redrawing')),
               _switch(Icons.fullscreen_rounded, 'ForceFullscreen', b.s('PREF_FORCE_FULLSCREEN')),
@@ -453,7 +446,12 @@ class _ConfigScreenState extends State<ConfigScreen> {
                 'Soundbank',
                 b.s('soundbank_default'),
                 b.soundbanks,
-                onBrowse: () => _openFiles('soundbanks'),
+              ),
+              _link(
+                Icons.folder_open_rounded,
+                b.s('soundbanks'),
+                () => _openFiles('soundbanks'),
+                subtitle: b.s('config_files_soundbank_help'),
               ),
 
               // ---- Other
@@ -695,12 +693,21 @@ class _Chevron extends StatelessWidget {
       Icon(Icons.chevron_right_rounded, color: Theme.of(context).colorScheme.onSurface.withAlpha(100), size: 22);
 }
 
-/// A button in a tile's trailing slot (with interactiveTrailing).
-class _TrailingButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onPressed;
-  const _TrailingButton({required this.icon, required this.onPressed});
+/// The app's folder is gone (ConfigActivity found no settings to show): the error and Exit,
+/// as the native dialog did. Back exits too.
+class _MissingApp extends StatelessWidget {
+  final ConfigBridge b;
+  const _MissingApp({required this.b});
 
   @override
-  Widget build(BuildContext context) => IconButton(icon: Icon(icon, size: 20), onPressed: onPressed);
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: AlertDialog(
+        icon: const Icon(Icons.error_outline_rounded, color: ContextMenu.destructiveColor, size: 32),
+        title: Text(b.s('error')),
+        content: Text(b.missingApp!),
+        actions: [FilledButton(autofocus: true, onPressed: b.close, child: Text(b.s('exit', 'Exit')))],
+      ),
+    ),
+  );
 }

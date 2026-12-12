@@ -37,11 +37,9 @@ import android.content.res.XmlResourceParser;
 import android.os.Build;
 import android.provider.DocumentsContract;
 import android.util.Log;
-import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.os.LocaleListCompat;
 import androidx.core.content.pm.ShortcutInfoCompat;
@@ -68,6 +66,7 @@ import io.flutter.plugin.common.MethodChannel;
 import ru.playsoftware.j2meloader.BuildConfig;
 import ru.playsoftware.j2meloader.R;
 import ru.playsoftware.j2meloader.appsdb.AppRepository;
+import ru.playsoftware.j2meloader.base.HostedDialog;
 import ru.playsoftware.j2meloader.config.Config;
 import ru.playsoftware.j2meloader.config.ConfigActivity;
 import ru.playsoftware.j2meloader.util.Constants;
@@ -127,6 +126,8 @@ public class FlutterBridge implements MethodChannel.MethodCallHandler {
 	private final AppRepository appRepository;
 	private final ActivityResultLauncher<String> openFileLauncher;
 	private final ActivityResultLauncher<String> openDirLauncher;
+	/** MainActivity's work dir dialog channel, shared: both are about the same folder. */
+	private final HostedDialog dirDialog;
 	private final Map<Integer, AppItem> appsById = new HashMap<>();
 	private MethodChannel channel;
 	/** The bridge whose handler is on the shared engine; an old activity's late onDestroy must not remove it. */
@@ -138,10 +139,15 @@ public class FlutterBridge implements MethodChannel.MethodCallHandler {
 	};
 	private List<Map<String, Object>> lastApps;
 	private Uri pendingInstallUri;
+	/** Toasts sent before Dart asked for "init" (its handler may not exist yet), shown after it. */
+	private final List<String> pendingToasts = new ArrayList<>();
+	private boolean dartReady;
+	private boolean pendingOpenSettings;
 
-	public FlutterBridge(FragmentActivity activity, Uri installUri) {
+	public FlutterBridge(FragmentActivity activity, Uri installUri, HostedDialog dirDialog) {
 		this.activity = activity;
 		this.pendingInstallUri = installUri;
+		this.dirDialog = dirDialog;
 		preferences = PreferenceManager.getDefaultSharedPreferences(activity);
 		appRepository = new ViewModelProvider(activity).get(AppListModel.class).getAppRepository();
 		openFileLauncher = activity.registerForActivityResult(FileUtils.getFilePicker(), this::onPickFileResult);
@@ -168,6 +174,29 @@ public class FlutterBridge implements MethodChannel.MethodCallHandler {
 				current = null;
 			}
 			channel = null;
+		}
+	}
+
+	/**
+	 * A short message at the bottom of the launcher (a SnackBar, the Flutter side of a Toast).
+	 * Dropped when no launcher is attached.
+	 */
+	public static void toast(CharSequence text) {
+		FlutterBridge b = current;
+		if (b == null || b.channel == null || text == null) return;
+		if (b.dartReady) {
+			b.channel.invokeMethod("toast", text.toString());
+		} else {
+			b.pendingToasts.add(text.toString());
+		}
+	}
+
+	/** Shows the Settings page (the system's "App settings" entry starts MainActivity for it). */
+	public void openSettingsPage() {
+		if (dartReady && channel != null) {
+			channel.invokeMethod("openSettings", null);
+		} else {
+			pendingOpenSettings = true;
 		}
 	}
 
@@ -202,7 +231,16 @@ public class FlutterBridge implements MethodChannel.MethodCallHandler {
 		Integer id = call.argument("id") instanceof Integer ? call.argument("id") : null;
 		AppItem item = id == null ? null : appsById.get(id);
 		switch (call.method) {
-			case "init" -> result.success(init());
+			case "init" -> {
+				result.success(init());
+				dartReady = true;
+				for (String text : pendingToasts) channel.invokeMethod("toast", text);
+				pendingToasts.clear();
+				if (pendingOpenSettings) {
+					pendingOpenSettings = false;
+					channel.invokeMethod("openSettings", null);
+				}
+			}
 			case "launch" -> {
 				if (item != null) Config.startApp(activity, item.getTitle(), item.getPathExt(), false);
 				result.success(null);
@@ -408,12 +446,15 @@ public class FlutterBridge implements MethodChannel.MethodCallHandler {
 		File file = new File(uri.getPath());
 		String path = file.getAbsolutePath();
 		if (!FileUtils.initWorkDir(file)) {
-			new AlertDialog.Builder(activity)
-					.setTitle(R.string.error)
-					.setMessage(activity.getString(R.string.create_apps_dir_failed, path))
-					.setNegativeButton(android.R.string.cancel, null)
-					.setPositiveButton(R.string.choose, (d, w) -> openDirLauncher.launch(null))
-					.show();
+			String choose = activity.getString(R.string.choose);
+			if (!choose.isEmpty()) {
+				choose = choose.substring(0, 1).toUpperCase(Locale.getDefault()) + choose.substring(1);
+			}
+			dirDialog.show(new HostedDialog.Spec().symbol("error")
+					.title(activity.getString(R.string.error))
+					.message(activity.getString(R.string.create_apps_dir_failed, path))
+					.button("cancel", activity.getString(android.R.string.cancel), HostedDialog.TEXT, () -> {})
+					.button("choose", choose, HostedDialog.PRIMARY, () -> openDirLauncher.launch(null)));
 			return;
 		}
 		preferences.edit().putString(PREF_EMULATOR_DIR, path).apply();
@@ -445,7 +486,7 @@ public class FlutterBridge implements MethodChannel.MethodCallHandler {
 		try {
 			openFileLauncher.launch(path);
 		} catch (ActivityNotFoundException e) {
-			Toast.makeText(activity, R.string.error_no_picker, Toast.LENGTH_SHORT).show();
+			toast(activity.getString(R.string.error_no_picker));
 		}
 	}
 
@@ -459,10 +500,9 @@ public class FlutterBridge implements MethodChannel.MethodCallHandler {
 
 	private void alertDbError(Throwable throwable) {
 		if (throwable instanceof SQLiteDiskIOException) {
-			Toast.makeText(activity, R.string.error_disk_io, Toast.LENGTH_SHORT).show();
+			toast(activity.getString(R.string.error_disk_io));
 		} else {
-			String msg = activity.getString(R.string.error) + ": " + throwable.getMessage();
-			Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show();
+			toast(activity.getString(R.string.error) + ": " + throwable.getMessage());
 		}
 	}
 

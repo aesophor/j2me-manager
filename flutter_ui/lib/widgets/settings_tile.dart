@@ -14,7 +14,8 @@ class SettingsTile extends StatelessWidget {
   final bool? value;
   final bool autofocus;
 
-  /// [trailing] holds its own buttons: let taps reach them.
+  /// [trailing] holds its own buttons: it sits beside the row instead of inside it, so taps and
+  /// the D-pad (Right from the row) reach them. Inside the row only Tab could get there.
   final bool interactiveTrailing;
 
   const SettingsTile({
@@ -34,10 +35,34 @@ class SettingsTile extends StatelessWidget {
     final theme = Theme.of(context);
     final trailing = value == null
         ? this.trailing
-        : Transform.scale(
-            scale: 0.85,
-            child: Switch(value: value!, onChanged: onTap == null ? null : (_) => onTap!()),
+        // The row toggles it: keep the switch from being a second D-pad stop
+        : ExcludeFocus(
+            child: Transform.scale(
+              scale: 0.85,
+              child: Switch(value: value!, onChanged: onTap == null ? null : (_) => onTap!()),
+            ),
           );
+    final beside = interactiveTrailing ? trailing : null;
+    final tile = ListTile(
+      autofocus: autofocus,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+      visualDensity: const VisualDensity(vertical: -1),
+      leading: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.primary.withAlpha(26),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icon, color: theme.colorScheme.primary, size: 22),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+      subtitle: subtitle == null || subtitle!.isEmpty
+          ? null
+          : Text(subtitle!, style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface.withAlpha(153))),
+      trailing: trailing == null || beside != null ? null : IgnorePointer(child: trailing),
+      onTap: onTap,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    );
     return Card(
       elevation: 0,
       margin: const EdgeInsets.symmetric(vertical: 3),
@@ -46,26 +71,14 @@ class SettingsTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: theme.colorScheme.outline.withAlpha(26)),
       ),
-      child: ListTile(
-        autofocus: autofocus,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-        visualDensity: const VisualDensity(vertical: -1),
-        leading: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.primary.withAlpha(26),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, color: theme.colorScheme.primary, size: 22),
-        ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-        subtitle: subtitle == null || subtitle!.isEmpty
-            ? null
-            : Text(subtitle!, style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface.withAlpha(153))),
-        trailing: trailing == null ? null : (interactiveTrailing ? trailing : IgnorePointer(child: trailing)),
-        onTap: onTap,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      ),
+      child: beside == null
+          ? tile
+          : Row(
+              children: [
+                Expanded(child: tile),
+                Padding(padding: const EdgeInsets.only(right: 6), child: beside),
+              ],
+            ),
     );
   }
 }

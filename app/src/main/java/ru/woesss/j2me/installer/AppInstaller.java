@@ -38,6 +38,7 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.jar.JarFile;
 
 import io.reactivex.Single;
@@ -63,7 +64,8 @@ public class AppInstaller {
 
 	private final int id;
 	private final Application context;
-	private final AppRepository appRepository;
+	/** Asked on every use: the launcher's repository changes when it is recreated mid-install. */
+	private final Supplier<AppRepository> appRepository;
 	private final File cacheDir;
 
 	private Uri uri;
@@ -76,7 +78,7 @@ public class AppInstaller {
 	private AppItem currentApp;
 	private File srcFile;
 
-	AppInstaller(String path, Uri uri, Application context, AppRepository appRepository) {
+	AppInstaller(String path, Uri uri, Application context, Supplier<AppRepository> appRepository) {
 		id = -1;
 		this.appRepository = appRepository;
 		if (path != null) srcFile = new File(path);
@@ -85,7 +87,7 @@ public class AppInstaller {
 		this.cacheDir = new File(context.getCacheDir(), "installer");
 	}
 
-	public AppInstaller(int id, Application context, AppRepository appRepository) {
+	AppInstaller(int id, Application context, Supplier<AppRepository> appRepository) {
 		this.id = id;
 		this.context = context;
 		this.appRepository = appRepository;
@@ -107,7 +109,7 @@ public class AppInstaller {
 	/** Load and check app info from source */
 	void loadInfo(SingleEmitter<Integer> emitter) throws IOException, ConverterException {
 		if (id != -1) {
-			currentApp = appRepository.get(id);
+			currentApp = appRepository.get().get(id);
 			srcJar = new File(currentApp.getPathExt(), Config.MIDLET_RES_FILE);
 			newDesc = new Descriptor(new File(currentApp.getPathExt(), Config.MIDLET_MANIFEST_FILE), false);
 			appDirName = currentApp.getPath();
@@ -345,7 +347,7 @@ public class AppInstaller {
 			}
 		}
 		currentApp = app;
-		appRepository.insert(app);
+		appRepository.get().insert(app);
 		clearCache();
 		deleteTemp();
 		emitter.onSuccess(STATUS_SUCCESS);
@@ -385,7 +387,7 @@ public class AppInstaller {
 		// Remove invalid characters from app path
 		String name = newDesc.getName();
 		String vendor = newDesc.getVendor();
-		currentApp = appRepository.get(name, vendor);
+		currentApp = appRepository.get().get(name, vendor);
 		if (currentApp == null) {
 			generatePathName(name.replaceAll(FileUtils.ILLEGAL_FILENAME_CHARS, "").trim());
 			return STATUS_NEW;

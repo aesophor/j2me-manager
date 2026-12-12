@@ -33,9 +33,14 @@ const List<List<_Key>> _numRows = [
 ];
 const int _menuKey = 0;
 
+/// ConfigActivity.CAPTURE_TIMEOUT_MS: Java drops the capture after this, the page counts it down.
+const Duration _captureTimeout = Duration(seconds: 5);
+
 /// Hardware key -> J2ME key bindings (was KeyMapperActivity). Pick a keypad key, then press the
 /// hardware key for it. The press is caught natively (ConfigActivity.dispatchKeyEvent) so the map
-/// keeps Android key codes; the page only arms the capture and shows the result.
+/// keeps Android key codes; the page only arms the capture and shows the result. While armed every
+/// key binds (Back and Enter too), so the capture is cancelled by touching the key again or by
+/// the timeout.
 class KeyMapperPage extends StatefulWidget {
   final ConfigBridge bridge;
   const KeyMapperPage({super.key, required this.bridge});
@@ -44,7 +49,8 @@ class KeyMapperPage extends StatefulWidget {
   State<KeyMapperPage> createState() => _KeyMapperPageState();
 }
 
-class _KeyMapperPageState extends State<KeyMapperPage> {
+class _KeyMapperPageState extends State<KeyMapperPage> with SingleTickerProviderStateMixin {
+  late final _countdown = AnimationController(vsync: this, duration: _captureTimeout);
   List<KeyBinding> _bindings = const [];
   _Key _focused = _navRows[0][0];
 
@@ -66,11 +72,13 @@ class _KeyMapperPageState extends State<KeyMapperPage> {
   void dispose() {
     b.onKeyCaptured = null;
     if (_armed != null) b.captureKey(null);
+    _countdown.dispose();
     super.dispose();
   }
 
   void _onCaptured(List<KeyBinding>? mappings) {
     if (!mounted) return;
+    _countdown.reset();
     setState(() {
       _armed = null;
       if (mappings != null) _bindings = mappings;
@@ -79,10 +87,13 @@ class _KeyMapperPageState extends State<KeyMapperPage> {
 
   void _arm(int code) {
     setState(() => _armed = code);
+    // Display only: Java's own timer ends the capture and answers with keyCaptured(null)
+    _countdown.forward(from: 0);
     b.captureKey(code);
   }
 
   void _cancel() {
+    _countdown.reset();
     setState(() => _armed = null);
     b.captureKey(null);
   }
@@ -163,6 +174,12 @@ class _KeyMapperPageState extends State<KeyMapperPage> {
           titleSpacing: 0,
           title: Text(b.s('pref_map_keys')),
           actions: [
+            // Del / long-press do the same; this one needs only the D-pad (it acts on the last focused key)
+            IconButton(
+              icon: const Icon(Icons.backspace_outlined),
+              tooltip: 'Clear ${_focused.desc}',
+              onPressed: _armed == null ? () => _clear(_focused) : null,
+            ),
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: TextButton.icon(
@@ -185,7 +202,16 @@ class _KeyMapperPageState extends State<KeyMapperPage> {
               return ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 children: [
-                  _StatusCard(b: b, k: _focused, armed: _armed != null, bound: _boundTo(_focused.code)),
+                  AnimatedBuilder(
+                    animation: _countdown,
+                    builder: (context, _) => _StatusCard(
+                      b: b,
+                      k: _focused,
+                      armed: _armed != null,
+                      left: 1 - _countdown.value,
+                      bound: _boundTo(_focused.code),
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   if (wide)
                     Row(
@@ -241,9 +267,12 @@ class _StatusCard extends StatelessWidget {
   final ConfigBridge b;
   final _Key k;
   final bool armed;
+
+  /// Share of the capture timeout still left (1..0), while [armed].
+  final double left;
   final List<KeyBinding> bound;
 
-  const _StatusCard({required this.b, required this.k, required this.armed, required this.bound});
+  const _StatusCard({required this.b, required this.k, required this.armed, required this.left, required this.bound});
 
   @override
   Widget build(BuildContext context) {
@@ -298,9 +327,18 @@ class _StatusCard extends StatelessWidget {
                   style: TextStyle(fontSize: 13, color: muted),
                 ),
                 Text(
-                  armed ? 'Back: cancel' : 'Enter: bind · Del: clear',
+                  armed
+                      ? 'Any key binds · tap to cancel · ${(left * _captureTimeout.inSeconds).ceil()} s'
+                      : 'Enter: bind · Del: clear',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: primary.withAlpha(200)),
                 ),
+                if (armed) ...[
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(value: left, minHeight: 3),
+                  ),
+                ],
               ],
             ),
           ),

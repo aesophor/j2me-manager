@@ -20,13 +20,15 @@ package ru.playsoftware.j2meloader;
 import android.Manifest;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.View;
 import android.view.ViewConfiguration;
-import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.app.ActivityCompat;
@@ -88,17 +90,22 @@ public class MainActivity extends BaseActivity {
 		}
 		appListModel = new ViewModelProvider(this).get(AppListModel.class);
 		Uri uri = null;
+		boolean openSettings = false;
 		if (savedInstanceState == null) {
 			Intent intent = getIntent();
 			if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
 				uri = intent.getData();
+				openSettings = isSettingsIntent(intent);
 			}
 		}
-		bridge = new FlutterBridge(this, uri);
+		startupDialog = new HostedDialog("j2me/startup");
+		bridge = new FlutterBridge(this, uri, startupDialog);
 		bridge.attach(engine);
 		InstallerChannel.get(this).attach(this, engine);
-		startupDialog = new HostedDialog("j2me/startup");
 		startupDialog.attach(engine.getDartExecutor().getBinaryMessenger());
+		if (openSettings) {
+			bridge.openSettingsPage();
+		}
 		screens = new ScreensChannel(this);
 		screens.attach(engine);
 		FlutterEngines.bindWindow(this, engine);
@@ -164,8 +171,11 @@ public class MainActivity extends BaseActivity {
 					.button("retry", label(R.string.retry), HostedDialog.PRIMARY,
 							() -> permissionsLauncher.launch(STORAGE_PERMISSIONS)));
 		} else {
-			Toast.makeText(this, R.string.permission_request_failed, Toast.LENGTH_SHORT).show();
-			finish();
+			// Denied for good: nothing to retry, the launcher can't work without storage
+			startupDialog.show(new HostedDialog.Spec().symbol("warning")
+					.title(getString(android.R.string.dialog_alert_title))
+					.message(getString(R.string.permission_request_failed))
+					.button("exit", label(R.string.exit), HostedDialog.PRIMARY, this::finish));
 		}
 	}
 
@@ -210,6 +220,11 @@ public class MainActivity extends BaseActivity {
 		preferences.edit().putString(PREF_EMULATOR_DIR, path).apply();
 	}
 
+	/** Started from the system's "App settings" entry for this app. */
+	private static boolean isSettingsIntent(Intent intent) {
+		return Intent.ACTION_APPLICATION_PREFERENCES.equals(intent.getAction());
+	}
+
 	private FlutterEngine getEngine() {
 		return FlutterEngines.get(this, ENGINE_ID, "main");
 	}
@@ -221,6 +236,15 @@ public class MainActivity extends BaseActivity {
 		InstallerChannel.get(this).detach(this);
 		screens.detach();
 		super.onDestroy();
+	}
+
+	@Override
+	public void onConfigurationChanged(@NonNull Configuration newConfig) {
+		super.onConfigurationChanged(newConfig);
+		// uiMode is handled here (no recreate), and AppCompat applies the in-app theme setting by
+		// calling only this method: pass it on so FlutterView sends the new brightness to Dart
+		View view = flutterFragment == null ? null : flutterFragment.getView();
+		if (view != null) view.dispatchConfigurationChanged(newConfig);
 	}
 
 	@Override
@@ -245,6 +269,10 @@ public class MainActivity extends BaseActivity {
 	protected void onNewIntent(Intent intent) {
 		super.onNewIntent(intent);
 		flutterFragment.onNewIntent(intent);
+		if (isSettingsIntent(intent)) {
+			bridge.openSettingsPage();
+			return;
+		}
 		Uri uri = intent.getData();
 		if (uri != null) {
 			InstallerChannel.get(this).install(List.of(uri));

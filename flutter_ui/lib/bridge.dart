@@ -64,6 +64,12 @@ class Bridge extends ChangeNotifier {
   /// Bumped when the host activity attaches again; the UI resets its state.
   int reloads = 0;
 
+  /// Bumped when Java asks for the Settings page (the system's "App settings" entry).
+  int settingsRequests = 0;
+
+  /// Shows a short message from Java (its Toasts), set by the home screen.
+  void Function(String message)? onToast;
+
   /// Black background setting: pitch black dark theme, like nfile's AMOLED mode.
   bool get pitchBlack => settings?.flag('pref_black_background') ?? false;
 
@@ -80,6 +86,11 @@ class Bridge extends ChangeNotifier {
         notifyListeners();
       } else if (call.method == 'sort') {
         sort = call.arguments as int;
+        notifyListeners();
+      } else if (call.method == 'toast') {
+        onToast?.call(call.arguments as String);
+      } else if (call.method == 'openSettings') {
+        settingsRequests++;
         notifyListeners();
       }
       return null;

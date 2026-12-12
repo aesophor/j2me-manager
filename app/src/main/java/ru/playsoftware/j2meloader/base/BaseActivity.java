@@ -21,6 +21,8 @@ import androidx.preference.PreferenceManager;
 import ru.playsoftware.j2meloader.R;
 
 public class BaseActivity extends AppCompatActivity {
+	/** Set by {@link FlutterEngines#bindWindow} for activities that show a FlutterView. */
+	private boolean forwardIme;
 
 	@Override
 	protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -37,10 +39,33 @@ public class BaseActivity extends AppCompatActivity {
 			);
 			View view = findViewById(android.R.id.content);
 			ViewCompat.setOnApplyWindowInsetsListener(view, (v, windowInsets) -> {
-				Insets insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+				int bars = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
+				Insets insets = windowInsets.getInsets(bars);
+				// The only owner of the system bar insets: the content view is padded for them here
 				v.setPadding(insets.left, insets.top, insets.right, insets.bottom);
-				return WindowInsetsCompat.CONSUMED;
+				if (!forwardIme) {
+					// Native screens lay out inside the padding and need nothing more
+					return WindowInsetsCompat.CONSUMED;
+				}
+				// FlutterView reads the soft keyboard from the insets it gets, so pass that on. The bars
+				// and cutout are zeroed (they are already padded, a second inset is the empty band
+				// above the title bar); the keyboard is measured from the padded bottom edge.
+				Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+				return new WindowInsetsCompat.Builder(windowInsets)
+						.setInsets(bars, Insets.NONE)
+						.setDisplayCutout(null)
+						.setInsets(WindowInsetsCompat.Type.ime(),
+								Insets.of(0, 0, 0, Math.max(ime.bottom - insets.bottom, 0)))
+						.build();
 			});
 		}
+	}
+
+	/** Let the keyboard inset reach a FlutterView in the content view (system bars stay consumed). */
+	void forwardImeInsets() {
+		if (forwardIme) return;
+		forwardIme = true;
+		View content = findViewById(android.R.id.content);
+		if (content != null) ViewCompat.requestApplyInsets(content);
 	}
 }

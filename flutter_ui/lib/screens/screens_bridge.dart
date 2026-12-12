@@ -129,7 +129,7 @@ class ScreensBridge extends ChangeNotifier {
       (await _call<bool>('backupPick', {'op': import ? 'import' : 'export'})) ?? false;
 
   /// Exports to / imports from the picked file. True on success, false on failure,
-  /// null if the activity went away meanwhile.
+  /// null after a finished import (Java restarts the app) or with no activity attached.
   Future<bool?> backupRun({required bool import}) {
     backupProgress.value = 0;
     return _call<bool>('backupRun', {'op': import ? 'import' : 'export'});

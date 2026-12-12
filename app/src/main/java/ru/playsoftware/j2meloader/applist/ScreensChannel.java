@@ -36,7 +36,6 @@ import android.text.style.StyleSpan;
 import android.text.style.URLSpan;
 import android.text.util.Linkify;
 import android.util.Log;
-import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -66,7 +65,6 @@ import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import io.reactivex.Completable;
 import io.reactivex.android.schedulers.AndroidSchedulers;
-import io.reactivex.disposables.CompositeDisposable;
 import io.reactivex.schedulers.Schedulers;
 import ru.playsoftware.j2meloader.BuildConfig;
 import ru.playsoftware.j2meloader.R;
@@ -104,8 +102,9 @@ public class ScreensChannel implements MethodChannel.MethodCallHandler {
 
 	private final FragmentActivity activity;
 	private final SharedPreferences preferences;
-	private final Handler mainHandler = new Handler(Looper.getMainLooper());
-	private final CompositeDisposable disposables = new CompositeDisposable();
+	private static final Handler mainHandler = new Handler(Looper.getMainLooper());
+	/** Delay between the "import done" message and the restart, so it can be read. */
+	private static final long REBIRTH_DELAY_MS = 1500;
 	private final ActivityResultLauncher<Intent> editProfileLauncher;
 	private final ActivityResultLauncher<String> exportLauncher;
 	private final ActivityResultLauncher<String[]> importLauncher;
@@ -114,10 +113,15 @@ public class ScreensChannel implements MethodChannel.MethodCallHandler {
 	private static ScreensChannel current;
 	/** Answered when the SAF picker returns (true = a file was chosen). */
 	private MethodChannel.Result pendingPick;
-	/** Answered when the running export/import ends. */
-	private MethodChannel.Result pendingRun;
 	private Uri pickedUri;
-	private int lastPercent = -1;
+	/*
+	 * The export/import runs in process scope: MainActivity can be recreated while it works, and an
+	 * import must always reach its restart (the DB and settings were replaced under the app).
+	 * Its Dart caller is on the cached engine, so the result is answered whenever it ends.
+	 */
+	private static boolean running;
+	private static MethodChannel.Result pendingRun;
+	private static int lastPercent = -1;
 
 	public ScreensChannel(FragmentActivity activity) {
 		this.activity = activity;
@@ -139,10 +143,9 @@ public class ScreensChannel implements MethodChannel.MethodCallHandler {
 	}
 
 	public void detach() {
-		disposables.clear();
-		// Dart may be waiting on these; this activity can no longer answer them
+		// Dart may be waiting on the picker; this activity can no longer answer it. A running
+		// backup is not stopped: it answers its caller itself.
 		answerPick(false);
-		answerRun(null);
 		if (channel != null) {
 			if (current == this) {
 				channel.setMethodCallHandler(null);
@@ -154,6 +157,11 @@ public class ScreensChannel implements MethodChannel.MethodCallHandler {
 
 	private void invoke(String method, Object args) {
 		if (channel != null) channel.invokeMethod(method, args);
+	}
+
+	/** To whichever instance is attached now. */
+	private static void invokeCurrent(String method, Object args) {
+		if (current != null) current.invoke(method, args);
 	}
 
 	@Override
@@ -301,7 +309,7 @@ public class ScreensChannel implements MethodChannel.MethodCallHandler {
 			}
 		} catch (ActivityNotFoundException e) {
 			Log.e(TAG, "Can't open file picker", e);
-			Toast.makeText(activity, R.string.error_no_picker, Toast.LENGTH_SHORT).show();
+			FlutterBridge.toast(activity.getString(R.string.error_no_picker));
 			answerPick(false);
 		}
 	}
@@ -323,20 +331,23 @@ public class ScreensChannel implements MethodChannel.MethodCallHandler {
 	private void run(boolean isImport, MethodChannel.Result result) {
 		Uri uri = pickedUri;
 		pickedUri = null;
-		if (uri == null || pendingRun != null) {
+		if (uri == null || running) {
 			result.success(false);
 			return;
 		}
+		running = true;
 		pendingRun = result;
 		lastPercent = -1;
 		Context context = activity.getApplicationContext();
 		BackupManager.ProgressListener listener = percent -> mainHandler.post(() -> {
 			if (percent != lastPercent) {
 				lastPercent = percent;
-				invoke("backupProgress", percent);
+				invokeCurrent("backupProgress", percent);
 			}
 		});
-		disposables.add(Completable.fromAction(() -> {
+		// Never disposed, see [running]
+		//noinspection ResultOfMethodCallIgnored
+		Completable.fromAction(() -> {
 					if (isImport) {
 						BackupManager.importFromZip(context, uri, listener);
 					} else {
@@ -346,19 +357,24 @@ public class ScreensChannel implements MethodChannel.MethodCallHandler {
 				.subscribeOn(Schedulers.io())
 				.observeOn(AndroidSchedulers.mainThread())
 				.subscribe(() -> {
-					answerRun(true);
+					running = false;
 					if (isImport) {
-						// Imported files replace the DB and settings under the running app: restart it
-						Toast.makeText(activity, R.string.backup_import_done, Toast.LENGTH_SHORT).show();
-						triggerRebirth();
+						// Imported files replace the DB and settings under the running app: restart it.
+						// The message is shown by Java, the backup page may be gone by now.
+						answerRun(null);
+						FlutterBridge.toast(context.getString(R.string.backup_import_done));
+						mainHandler.postDelayed(() -> triggerRebirth(context), REBIRTH_DELAY_MS);
+					} else {
+						answerRun(true);
 					}
 				}, throwable -> {
 					Log.e(TAG, "Backup operation failed", throwable);
+					running = false;
 					answerRun(false);
-				}));
+				});
 	}
 
-	private void answerRun(Boolean ok) {
+	private static void answerRun(Boolean ok) {
 		if (pendingRun != null) {
 			MethodChannel.Result r = pendingRun;
 			pendingRun = null;
@@ -366,14 +382,16 @@ public class ScreensChannel implements MethodChannel.MethodCallHandler {
 		}
 	}
 
-	private void triggerRebirth() {
-		Intent intent = activity.getPackageManager().getLaunchIntentForPackage(activity.getPackageName());
-		if (intent == null) return;
-		ComponentName componentName = intent.getComponent();
-		Intent mainIntent = Intent.makeRestartActivityTask(componentName);
-		// Required for API 34 and later (safer intents)
-		mainIntent.setPackage(activity.getPackageName());
-		activity.startActivity(mainIntent);
+	private static void triggerRebirth(Context context) {
+		Intent intent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+		if (intent != null) {
+			ComponentName componentName = intent.getComponent();
+			// Has FLAG_ACTIVITY_NEW_TASK, so the application context can start it
+			Intent mainIntent = Intent.makeRestartActivityTask(componentName);
+			// Required for API 34 and later (safer intents)
+			mainIntent.setPackage(context.getPackageName());
+			context.startActivity(mainIntent);
+		}
 		Runtime.getRuntime().exit(0);
 	}
 

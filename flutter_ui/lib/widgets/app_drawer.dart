@@ -63,11 +63,7 @@ class AppDrawer extends StatelessWidget {
                   _Row(
                     icon: Icons.settings_outlined,
                     label: bridge.s('action_settings'),
-                    onTap: () => go(
-                      () => Navigator.of(
-                        context,
-                      ).push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(bridge: bridge))),
-                    ),
+                    onTap: () => go(() => push(SettingsScreen(bridge: bridge))),
                   ),
                   _Row(
                     icon: Icons.help_outline_rounded,

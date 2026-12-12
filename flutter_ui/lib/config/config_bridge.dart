@@ -87,6 +87,13 @@ class ConfigBridge extends ChangeNotifier {
   /// Bumped on every reload from Java, so text fields pick up the new values.
   int generation = 0;
 
+  /// Bumped when Java copied picked shader / soundbank files on its own (the activity was
+  /// recreated while the picker was open, so the importFiles call had already returned).
+  int filesVersion = 0;
+
+  /// Set instead of everything else when the app's folder is gone: the error to show.
+  String? missingApp;
+
   /// Set by the key mapping page while it is open: the captured key's new map, or null when
   /// the capture was cancelled (Back, app paused).
   void Function(List<KeyBinding>? mappings)? onKeyCaptured;
@@ -95,6 +102,9 @@ class ConfigBridge extends ChangeNotifier {
     _channel.setMethodCallHandler((call) async {
       switch (call.method) {
         case 'reload':
+          await load();
+        case 'filesChanged':
+          filesVersion++;
           await load();
         case 'keyCaptured':
           final args = call.arguments as List<Object?>?;
@@ -123,6 +133,11 @@ class ConfigBridge extends ChangeNotifier {
     isProfile = r['isProfile'] as bool;
     pitchBlack = r['pitchBlack'] as bool;
     _strings = (r['strings'] as Map<Object?, Object?>).cast<String, String>();
+    missingApp = r['missingApp'] as String?;
+    if (missingApp != null) {
+      loaded = true;
+      return;
+    }
     arrays = (r['arrays'] as Map<Object?, Object?>).map(
       (k, v) => MapEntry(k as String, (v as List<Object?>).cast<String>()),
     );

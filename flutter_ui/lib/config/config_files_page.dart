@@ -20,6 +20,7 @@ class ConfigFilesPage extends StatefulWidget {
 class _ConfigFilesPageState extends State<ConfigFilesPage> {
   List<String>? _files;
   bool _busy = false;
+  late int _filesVersion = b.filesVersion;
 
   ConfigBridge get b => widget.bridge;
   bool get _shaders => widget.type == 'shaders';
@@ -27,6 +28,20 @@ class _ConfigFilesPageState extends State<ConfigFilesPage> {
   @override
   void initState() {
     super.initState();
+    b.addListener(_onBridge);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    b.removeListener(_onBridge);
+    super.dispose();
+  }
+
+  /// Files copied after a recreation arrive as "filesChanged", not as the import's answer.
+  void _onBridge() {
+    if (b.filesVersion == _filesVersion) return;
+    _filesVersion = b.filesVersion;
     _load();
   }
 

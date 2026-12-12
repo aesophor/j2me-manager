@@ -74,7 +74,11 @@ public final class InstallerChannel {
 	@Nullable
 	private FragmentActivity activity;
 	private ActivityResultLauncher<String> jarPicker;
+	/** The latest launcher's repository; AppInstaller asks for it on every use. */
+	@Nullable
 	private AppRepository appRepository;
+	/** Repositories whose owner (AppListModel) is gone, closed once no install can still use them. */
+	private final List<AppRepository> closeWhenIdle = new ArrayList<>();
 
 	/** Bumped when a session ends, so results of its background work arriving late are dropped. */
 	private int session;
@@ -102,6 +106,23 @@ public final class InstallerChannel {
 		appRepository = new ViewModelProvider(activity).get(AppListModel.class).getAppRepository();
 		jarPicker = activity.registerForActivityResult(FileUtils.getFilePicker(), this::onPickJarResult);
 		dialog.attach(engine.getDartExecutor().getBinaryMessenger());
+	}
+
+	/**
+	 * Called instead of {@link AppRepository#close()} when the launcher's ViewModel is cleared:
+	 * a running install (or a queued one) still writes to it, so it closes when the queue is empty.
+	 */
+	public void release(AppRepository repository) {
+		if (busy) {
+			if (!closeWhenIdle.contains(repository)) closeWhenIdle.add(repository);
+			return;
+		}
+		if (appRepository == repository) appRepository = null;
+		repository.close();
+	}
+
+	private AppRepository repository() {
+		return appRepository;
 	}
 
 	public void detach(FragmentActivity activity) {
@@ -142,7 +163,13 @@ public final class InstallerChannel {
 		if (next != null) {
 			busy = true;
 			next.run();
+			return;
 		}
+		for (AppRepository r : closeWhenIdle) {
+			if (appRepository == r) appRepository = null;
+			r.close();
+		}
+		closeWhenIdle.clear();
 	}
 
 	private void run(SingleOnSubscribe<Integer> work) {
@@ -199,7 +226,7 @@ public final class InstallerChannel {
 	private void startSingle(Uri uri) {
 		title = null;
 		message = null;
-		installer = new AppInstaller(null, uri, app, appRepository);
+		installer = new AppInstaller(null, uri, app, this::repository);
 		showProgress(R.string.loading_info);
 		run(installer::loadInfo);
 	}
@@ -207,7 +234,7 @@ public final class InstallerChannel {
 	private void startReinstall(int id) {
 		title = null;
 		message = null;
-		installer = new AppInstaller(id, app, appRepository);
+		installer = new AppInstaller(id, app, this::repository);
 		showProgress(R.string.loading_info);
 		run(installer::loadInfo);
 	}
@@ -293,18 +320,18 @@ public final class InstallerChannel {
 			onError(new IllegalStateException("No JAR file"));
 			return;
 		}
-		installer = new AppInstaller(null, Uri.fromFile(new File(jar)), app, appRepository);
+		installer = new AppInstaller(null, Uri.fromFile(new File(jar)), app, this::repository);
 		showProgress(R.string.loading_info);
 		run(installer::loadInfo);
 	}
 
 	private void pickJar() {
-		if (jarPicker == null) return;
 		// Same choices again (a choice that shows nothing closes the dialog): backing out of the
-		// picker leaves Cancel and Install
+		// picker leaves Cancel and Install. Shown even with no activity, so the session stays visible.
 		dialog.show(spec()
 				.button("cancel", label(android.R.string.cancel), HostedDialog.TEXT, this::cancelSingle)
 				.button("install", label(R.string.install), HostedDialog.PRIMARY, this::pickJar));
+		if (jarPicker == null) return;
 		try {
 			jarPicker.launch(null);
 		} catch (Exception e) {
@@ -407,7 +434,7 @@ public final class InstallerChannel {
 		b.jarAttempted = false;
 		b.sourceName = b.names.get(uri);
 		message = b.sourceName;
-		installer = new AppInstaller(null, uri, app, appRepository);
+		installer = new AppInstaller(null, uri, app, this::repository);
 		showBatchProgress(0);
 		run(installer::loadInfo);
 	}

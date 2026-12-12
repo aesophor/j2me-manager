@@ -28,6 +28,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
 import android.util.DisplayMetrics;
@@ -40,7 +42,6 @@ import android.widget.FrameLayout;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AlertDialog;
 import androidx.preference.PreferenceManager;
 
 import com.google.gson.annotations.SerializedName;
@@ -60,6 +61,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import io.flutter.embedding.android.FlutterFragment;
 import io.flutter.embedding.android.RenderMode;
@@ -137,6 +139,10 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 			"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "*", "#",
 	};
 	private static final int NO_CAPTURE = Integer.MIN_VALUE;
+	/** An armed key capture gives up after this long (key_mapper_page.dart counts down the same). */
+	private static final long CAPTURE_TIMEOUT_MS = 5000;
+	private static final String STATE_ENGINE_ID = "engineId";
+	private static final String STATE_IMPORT_DIR = "importDir";
 
 	private File keylayoutFile;
 	private File dataDir;
@@ -150,22 +156,39 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 	private final ArrayList<String> screenPresets = new ArrayList<>();
 	private final Set<String> customPresets = new HashSet<>();
 	private MethodChannel channel;
+	/**
+	 * This activity's own engine, set once it shows the Flutter UI. Each ConfigActivity has its own
+	 * (cheap: they come from one engine group), so one that finishes can never take down or steal
+	 * the engine of another settings screen that is still open, and a direct start creates none.
+	 */
+	@Nullable
+	private String engineId;
+	/** Error shown instead of the settings when the app's folder is gone. */
+	@Nullable
+	private String missingAppMessage;
 
 	/** J2ME key waiting for a hardware key on the key mapping page, or NO_CAPTURE. */
 	private int captureKey = NO_CAPTURE;
 	/** Keys whose ACTION_DOWN was taken by the capture: their ACTION_UP must not reach Flutter either. */
 	private final Set<Integer> swallowedKeys = new HashSet<>();
+	private final Handler handler = new Handler(Looper.getMainLooper());
+	private final Runnable captureTimeout = this::cancelCapture;
 	@Nullable
 	private MethodChannel.Result pendingImport;
+	/** Where picked files go; kept across recreation, the picker's result then comes to the new instance. */
+	@Nullable
 	private File pendingImportDir;
 	private final ActivityResultLauncher<String> importLauncher =
 			registerForActivityResult(new SAFFileResultContract(), this::onImportPicked);
 
 	@Override
 	public void onCreate(@Nullable Bundle savedInstanceState) {
-		// A FlutterFragment restored by super.onCreate looks its engine up as it re-attaches
 		if (savedInstanceState != null) {
-			FlutterEngines.get(this, FlutterEngines.CONFIG, "configMain");
+			// A FlutterFragment restored by super.onCreate looks its engine up as it re-attaches
+			engineId = savedInstanceState.getString(STATE_ENGINE_ID);
+			if (engineId != null) FlutterEngines.get(this, engineId, "configMain");
+			String importDir = savedInstanceState.getString(STATE_IMPORT_DIR);
+			if (importDir != null) pendingImportDir = new File(importDir);
 		}
 		super.onCreate(savedInstanceState);
 		Intent intent = getIntent();
@@ -188,7 +211,8 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 			if (!appDir.isDirectory() || convertedDir == null
 					|| (workDir = convertedDir.getParent()) == null) {
 				needShow = false;
-				alertMissingApp(appDir);
+				missingAppMessage = missingAppMessage(appDir);
+				showFlutter();
 				return;
 			}
 			dataDir = new File(workDir + Config.MIDLET_DATA_DIR + appDir.getName());
@@ -205,17 +229,23 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 			return;
 		}
 		loadKeyLayout();
+		showFlutter();
+	}
 
+	private void showFlutter() {
 		FrameLayout container = new FrameLayout(this);
 		container.setId(R.id.container);
 		setContentView(container);
 
-		FlutterEngine engine = FlutterEngines.get(this, FlutterEngines.CONFIG, "configMain");
+		if (engineId == null) {
+			engineId = FlutterEngines.CONFIG + "-" + UUID.randomUUID();
+		}
+		FlutterEngine engine = FlutterEngines.get(this, engineId, "configMain");
 		channel = new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), CHANNEL);
 		channel.setMethodCallHandler(this);
 		FlutterEngines.bindWindow(this, engine);
 		if (getSupportFragmentManager().findFragmentByTag(TAG_FLUTTER) == null) {
-			FlutterFragment fragment = FlutterFragment.withCachedEngine(FlutterEngines.CONFIG)
+			FlutterFragment fragment = FlutterFragment.withCachedEngine(engineId)
 					.renderMode(RenderMode.surface)
 					.shouldAutomaticallyHandleOnBackPressed(true)
 					.build();
@@ -223,7 +253,8 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 		}
 	}
 
-	private void alertMissingApp(File appDir) {
+	/** Drawn by Flutter (config_screen.dart) as the only thing on screen, with an Exit button. */
+	private String missingAppMessage(File appDir) {
 		String storageName = "";
 		StorageManager sm = (StorageManager) getSystemService(STORAGE_SERVICE);
 		if (sm != null) {
@@ -235,12 +266,7 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 				}
 			}
 		}
-		new AlertDialog.Builder(this)
-				.setTitle(R.string.error)
-				.setMessage(getString(R.string.err_missing_app, storageName))
-				.setPositiveButton(R.string.exit, (d, w) -> finish())
-				.setCancelable(false)
-				.show();
+		return getString(R.string.err_missing_app, storageName);
 	}
 
 	void loadConfig() {
@@ -273,11 +299,8 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 
 	@Override
 	public void onPause() {
-		if (captureKey != NO_CAPTURE) {
-			// Leaving the app with a capture armed: drop it, the page shows the keys again
-			captureKey = NO_CAPTURE;
-			if (channel != null) channel.invokeMethod("keyCaptured", null);
-		}
+		// Leaving the app with a capture armed: drop it, the page shows the keys again
+		cancelCapture();
 		if (needShow && configDir != null) {
 			saveParams();
 		}
@@ -295,13 +318,27 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 	}
 
 	@Override
+	protected void onSaveInstanceState(@NonNull Bundle outState) {
+		super.onSaveInstanceState(outState);
+		if (engineId != null) outState.putString(STATE_ENGINE_ID, engineId);
+		if (pendingImportDir != null) outState.putString(STATE_IMPORT_DIR, pendingImportDir.getPath());
+	}
+
+	@Override
 	protected void onDestroy() {
+		handler.removeCallbacks(captureTimeout);
+		if (pendingImport != null) {
+			// Recreated while the picker is open: let the Dart call finish now; the new instance
+			// copies the files when the result comes and reports them with "filesChanged"
+			pendingImport.success("cancel");
+			pendingImport = null;
+		}
 		if (channel != null) {
 			channel.setMethodCallHandler(null);
 			channel = null;
 		}
-		if (isFinishing()) {
-			FlutterEngines.destroy(FlutterEngines.CONFIG);
+		if (engineId != null && isFinishing()) {
+			FlutterEngines.destroy(engineId);
 		}
 		super.onDestroy();
 	}
@@ -321,6 +358,10 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 
 	@Override
 	public void onMethodCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
+		if (missingAppMessage != null && !"init".equals(call.method) && !"close".equals(call.method)) {
+			result.notImplemented(); // nothing is loaded: the page only shows the error
+			return;
+		}
 		switch (call.method) {
 			case "init" -> result.success(init());
 			case "set" -> {
@@ -403,6 +444,8 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 			case "captureKey" -> {
 				Integer key = call.argument("key");
 				captureKey = key == null ? NO_CAPTURE : key;
+				handler.removeCallbacks(captureTimeout);
+				if (key != null) handler.postDelayed(captureTimeout, CAPTURE_TIMEOUT_MS);
 				result.success(null);
 			}
 			case "clearKey" -> {
@@ -439,6 +482,14 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 		r.put("isProfile", isProfile);
 		SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(this);
 		r.put("pitchBlack", sp.getBoolean(PREF_BLACK_BACKGROUND, false));
+		if (missingAppMessage != null) {
+			Map<String, String> strings = new HashMap<>();
+			strings.put("error", getString(R.string.error));
+			strings.put("exit", getString(R.string.exit));
+			r.put("strings", strings);
+			r.put("missingApp", missingAppMessage);
+			return r;
+		}
 
 		Map<String, String> strings = new HashMap<>();
 		for (int id : STRINGS) {
@@ -730,6 +781,7 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 	private void bindCaptured(int androidKey) {
 		int key = captureKey;
 		captureKey = NO_CAPTURE;
+		handler.removeCallbacks(captureTimeout);
 		SparseIntArray map = workingKeyMap();
 		removeMappingsTo(map, key);
 		map.put(androidKey, key);
@@ -737,9 +789,19 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 		if (channel != null) channel.invokeMethod("keyCaptured", keyMappings());
 	}
 
+	/** Drops an armed capture (timeout, app paused) and tells the page. */
+	private void cancelCapture() {
+		handler.removeCallbacks(captureTimeout);
+		if (captureKey == NO_CAPTURE) return;
+		captureKey = NO_CAPTURE;
+		if (channel != null) channel.invokeMethod("keyCaptured", null);
+	}
+
 	/**
 	 * While the key mapping page waits for a key, take it here as an Android key code (the
-	 * stored map uses them) before Flutter sees it. Back cancels; Home and volume keep working.
+	 * stored map uses them) before Flutter sees it. Every key binds, Back and Enter / D-pad center
+	 * included (the natural Fire key); only Home and volume keep working. The capture ends when
+	 * the armed key is touched again or after {@link #CAPTURE_TIMEOUT_MS}.
 	 */
 	@Override
 	public boolean dispatchKeyEvent(KeyEvent event) {
@@ -751,12 +813,7 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 			// skip it, and let its ACTION_UP through since Flutter saw its ACTION_DOWN
 			if (event.getRepeatCount() == 0) {
 				swallowedKeys.add(code);
-				if (code == KeyEvent.KEYCODE_BACK) {
-					captureKey = NO_CAPTURE;
-					if (channel != null) channel.invokeMethod("keyCaptured", null);
-				} else {
-					bindCaptured(code);
-				}
+				bindCaptured(code);
 			}
 			return true;
 		}
@@ -867,17 +924,22 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 		} catch (Exception e) {
 			Log.e(TAG, "importFiles: no file picker", e);
 			pendingImport = null;
+			pendingImportDir = null;
 			result.success("noPicker");
 		}
 	}
 
+	/**
+	 * [pendingImport] is null when this instance was recreated while the picker was open (its
+	 * call was answered in onDestroy): copy anyway and tell Dart with "filesChanged".
+	 */
 	private void onImportPicked(@Nullable List<Uri> uris) {
 		MethodChannel.Result result = pendingImport;
 		File dir = pendingImportDir;
 		pendingImport = null;
-		if (result == null) return;
-		if (uris == null || uris.isEmpty()) {
-			result.success("cancel");
+		pendingImportDir = null;
+		if (uris == null || uris.isEmpty() || dir == null) {
+			if (result != null) result.success("cancel");
 			return;
 		}
 		new Thread(() -> {
@@ -891,7 +953,13 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 				status = "error";
 			}
 			String r = status;
-			runOnUiThread(() -> result.success(r));
+			runOnUiThread(() -> {
+				if (result != null) {
+					result.success(r);
+				} else if (channel != null) {
+					channel.invokeMethod("filesChanged", r);
+				}
+			});
 		}, "ImportConfigFiles").start();
 	}
 

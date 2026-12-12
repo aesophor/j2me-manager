@@ -45,9 +45,9 @@ class _BackupScreenState extends State<BackupScreen> {
     navigator.push(progress);
     final ok = await _sb.backupRun(import: import);
     if (progress.isActive) navigator.removeRoute(progress);
+    // null: a finished import (Java shows its message and restarts the app) or no answer
     if (!mounted || ok == null) return;
     if (ok) {
-      // After an import Java restarts the app on its own
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(_sb.s(import ? 'backup_import_done' : 'backup_export_done'))));

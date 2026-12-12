@@ -18,7 +18,9 @@ package ru.playsoftware.j2meloader.applist;
 
 import androidx.lifecycle.ViewModel;
 
+import ru.playsoftware.j2meloader.EmulatorApplication;
 import ru.playsoftware.j2meloader.appsdb.AppRepository;
+import ru.woesss.j2me.installer.InstallerChannel;
 
 public class AppListModel extends ViewModel {
 	private final AppRepository appRepository = new AppRepository(this);
@@ -29,7 +31,8 @@ public class AppListModel extends ViewModel {
 
 	@Override
 	protected void onCleared() {
-		appRepository.close();
+		// An install can outlive the activity: the installer closes it when it is done
+		InstallerChannel.get(EmulatorApplication.getInstance()).release(appRepository);
 	}
 
 	public void onWorkDirReady() {

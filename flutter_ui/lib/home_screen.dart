@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'bridge.dart';
+import 'screens/settings_screen.dart';
 import 'theme.dart';
 import 'widgets/app_drawer.dart';
 import 'widgets/app_tile.dart';
@@ -23,6 +24,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final _firstTileFocus = FocusNode();
   String _query = '';
   int _reloads = 0;
+  int _settingsRequests = 0;
 
   Bridge get b => widget.bridge;
 
@@ -30,6 +32,11 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     b.addListener(_onBridge);
+    b.onToast = _toast;
+    // A request that came before this screen was built
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _checkSettingsRequest();
+    });
     _search.addListener(() {
       final q = _search.text.trim().toLowerCase();
       if (q != _query) setState(() => _query = q);
@@ -39,6 +46,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     b.removeListener(_onBridge);
+    if (b.onToast == _toast) b.onToast = null;
     _search.dispose();
     _searchFocus.dispose();
     _firstTileFocus.dispose();
@@ -52,6 +60,7 @@ class _HomeScreenState extends State<HomeScreen> {
       Navigator.of(context).popUntil((r) => r.isFirst);
       _search.clear();
     }
+    _checkSettingsRequest();
     setState(() {});
     // A deleted tile takes focus with it: put it back on the list
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -59,6 +68,16 @@ class _HomeScreenState extends State<HomeScreen> {
       final primary = FocusManager.instance.primaryFocus;
       if (primary == null || primary is FocusScopeNode) _focusList();
     });
+  }
+
+  /// Java asked for the Settings page: show it on top of the list, once per request.
+  void _checkSettingsRequest() {
+    if (b.settingsRequests == _settingsRequests) return;
+    _settingsRequests = b.settingsRequests;
+    _scaffoldKey.currentState?.closeDrawer();
+    final navigator = Navigator.of(context);
+    navigator.popUntil((r) => r.isFirst);
+    navigator.push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(bridge: b)));
   }
 
   void _focusList() {
