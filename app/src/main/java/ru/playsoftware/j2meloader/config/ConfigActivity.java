@@ -922,11 +922,30 @@ public class ConfigActivity extends BaseActivity implements View.OnClickListener
 	}
 
 	private void startMIDlet() {
+		// Only one MIDlet can run at a time: stop a game that is still running in the background,
+		// so it is not resurrected from the back stack when the new one exits.
+		killRunningMidlet();
 		Intent i = new Intent(this, MicroActivity.class);
 		i.setData(getIntent().getData());
 		i.putExtra(KEY_MIDLET_NAME, getIntent().getStringExtra(KEY_MIDLET_NAME));
+		if (!isTaskRoot()) {
+			// a launcher shortcut can land in the task of a previous game: drop that game's activity
+			i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+		}
 		startActivity(i);
 		finish();
+	}
+
+	private void killRunningMidlet() {
+		android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+		if (am == null) return;
+		java.util.List<android.app.ActivityManager.RunningAppProcessInfo> processes = am.getRunningAppProcesses();
+		if (processes == null) return;
+		for (android.app.ActivityManager.RunningAppProcessInfo info : processes) {
+			if (info.processName != null && info.processName.endsWith(":midlet")) {
+				android.os.Process.killProcess(info.pid);
+			}
+		}
 	}
 
 	@SuppressLint("SetTextI18n")

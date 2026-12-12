@@ -121,6 +121,35 @@ public class MicroActivity extends AppCompatActivity {
 
 	public ActivityMicroBinding binding;
 
+	/**
+	 * Only one MIDlet can run at a time (they share the :midlet process). Games started from
+	 * launcher shortcuts get their own task, so an older game's task would otherwise stay in the
+	 * back stack and be relaunched when this game exits. Remove those stale game tasks.
+	 */
+	private void closeOtherGameTasks() {
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+		android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+		if (am == null) return;
+		String shortcutRoot = ru.playsoftware.j2meloader.config.ConfigActivity.class.getName();
+		String game = MicroActivity.class.getName();
+		try {
+			for (android.app.ActivityManager.AppTask task : am.getAppTasks()) {
+				android.app.ActivityManager.RecentTaskInfo info = task.getTaskInfo();
+				if (info.id == getTaskId()) continue;
+				android.content.ComponentName base = info.baseActivity != null ? info.baseActivity
+						: info.baseIntent.getComponent();
+				android.content.ComponentName top = info.topActivity;
+				boolean shortcutTask = base != null && (shortcutRoot.equals(base.getClassName()) || game.equals(base.getClassName()));
+				boolean runsGame = top == null || game.equals(top.getClassName());
+				if (shortcutTask && runsGame) {
+					task.finishAndRemoveTask();
+				}
+			}
+		} catch (RuntimeException e) {
+			android.util.Log.w("MicroActivity", "closeOtherGameTasks", e);
+		}
+	}
+
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
 		SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
@@ -131,6 +160,7 @@ public class MicroActivity extends AppCompatActivity {
 
 		super.onCreate(savedInstanceState);
 		ContextHolder.setCurrentActivity(this);
+		closeOtherGameTasks();
 
 		binding = ActivityMicroBinding.inflate(getLayoutInflater());
 		View view = binding.getRoot();

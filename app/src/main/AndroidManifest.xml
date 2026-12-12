@@ -118,6 +118,7 @@
         <activity
             android:name=".config.ConfigActivity"
             android:exported="true"
+            android:taskAffinity=""
             android:theme="@style/AppTheme.Launch"
             android:windowSoftInputMode="stateHidden|adjustPan" />
         <activity
