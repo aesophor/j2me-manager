@@ -356,6 +356,7 @@ class _SearchBar extends StatelessWidget {
                 controller: controller,
                 focusNode: focusNode,
                 textInputAction: TextInputAction.search,
+                textAlignVertical: TextAlignVertical.center,
                 onSubmitted: (_) => onDown(),
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.primary),
                 decoration: InputDecoration(
@@ -363,7 +364,9 @@ class _SearchBar extends StatelessWidget {
                   filled: false,
                   border: InputBorder.none,
                   isCollapsed: true,
-                  hintStyle: TextStyle(fontWeight: FontWeight.w500, color: theme.hintColor),
+                  // The theme pads its fields for a 48dp box: in this short bar that pushed the text up
+                  contentPadding: EdgeInsets.zero,
+                  hintStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: theme.hintColor),
                 ),
               ),
             ),
