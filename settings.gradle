@@ -18,6 +18,9 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven { url "https://jitpack.io" }
+        // Launcher UI: Flutter module in flutter_ui/, built as an AAR (app:buildFlutterAar)
+        maven { url "$settingsDir/flutter_ui/build/host/outputs/repo" }
+        maven { url "https://storage.googleapis.com/download.flutter.io" }
     }
 }
 rootProject.name = "J2ME Loader"

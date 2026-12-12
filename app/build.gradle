@@ -174,6 +174,8 @@ dependencies {
     def autoServiceVersion = "1.1.1"
 
     implementation project(':dexlib')
+    // AOT Flutter in every build type: the debug APK is the one used day to day
+    implementation 'ru.playsoftware.j2meloader.j2me_ui:flutter_release:1.0'
 
     // Android Jetpack
     implementation "androidx.room:room-runtime:$roomVersion"
@@ -220,3 +222,20 @@ dependencies {
     compileOnly "com.google.auto.service:auto-service-annotations:$autoServiceVersion"
     annotationProcessor "com.google.auto.service:auto-service:$autoServiceVersion"
 }
+
+// Builds the Flutter launcher UI (flutter_ui/) into the local Maven repo settings.gradle reads.
+// Uses flutter.sdk from local.properties, else `flutter` on PATH.
+def flutterUiDir = rootProject.file('flutter_ui')
+def buildFlutterAar = tasks.register('buildFlutterAar', Exec) {
+    def props = new Properties()
+    def localProps = rootProject.file('local.properties')
+    if (localProps.exists()) localProps.withInputStream { props.load(it) }
+    def sdk = props.getProperty('flutter.sdk')
+    def flutter = sdk ? "${sdk}/bin/flutter" : 'flutter'
+    workingDir flutterUiDir
+    commandLine flutter, 'build', 'aar', '--no-debug', '--no-profile'
+    inputs.dir(new File(flutterUiDir, 'lib'))
+    inputs.file(new File(flutterUiDir, 'pubspec.yaml'))
+    outputs.dir(new File(flutterUiDir, 'build/host/outputs/repo'))
+}
+tasks.named('preBuild') { dependsOn buildFlutterAar }

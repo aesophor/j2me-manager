@@ -31,14 +31,20 @@ import androidx.annotation.Nullable;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.app.ActivityCompat;
+import androidx.core.view.ViewCompat;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.preference.PreferenceManager;
 
 import java.io.File;
 import java.util.Map;
 
+import io.flutter.embedding.android.FlutterFragment;
+import io.flutter.embedding.android.RenderMode;
+import io.flutter.embedding.engine.FlutterEngine;
+import io.flutter.embedding.engine.FlutterEngineCache;
+import io.flutter.embedding.engine.dart.DartExecutor;
 import ru.playsoftware.j2meloader.applist.AppListModel;
-import ru.playsoftware.j2meloader.applist.AppsListFragment;
+import ru.playsoftware.j2meloader.applist.FlutterBridge;
 import ru.playsoftware.j2meloader.base.BaseActivity;
 import ru.playsoftware.j2meloader.config.Config;
 import ru.playsoftware.j2meloader.util.FileUtils;
@@ -59,8 +65,13 @@ public class MainActivity extends BaseActivity {
 			new PickDirResultContract(),
 			this::onPickDirResult);
 
+	private static final String ENGINE_ID = "launcher";
+	private static final String TAG_FLUTTER = "flutter";
+
 	private SharedPreferences preferences;
 	private AppListModel appListModel;
+	private FlutterBridge bridge;
+	private FlutterFragment flutterFragment;
 
 	@Override
 	public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -70,15 +81,25 @@ public class MainActivity extends BaseActivity {
 			permissionsLauncher.launch(STORAGE_PERMISSIONS);
 		}
 		appListModel = new ViewModelProvider(this).get(AppListModel.class);
+		// The launcher UI is Flutter (flutter_ui/): let it draw under the system bars itself
+		ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), null);
+		Uri uri = null;
 		if (savedInstanceState == null) {
 			Intent intent = getIntent();
-			Uri uri = null;
 			if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
 				uri = intent.getData();
 			}
-			AppsListFragment fragment = AppsListFragment.newInstance(uri);
+		}
+		bridge = new FlutterBridge(this, uri);
+		bridge.attach(getEngine());
+		flutterFragment = (FlutterFragment) getSupportFragmentManager().findFragmentByTag(TAG_FLUTTER);
+		if (flutterFragment == null) {
+			flutterFragment = FlutterFragment.withCachedEngine(ENGINE_ID)
+					.renderMode(RenderMode.surface)
+					.shouldAutomaticallyHandleOnBackPressed(true)
+					.build();
 			getSupportFragmentManager().beginTransaction()
-					.replace(R.id.container, fragment).commit();
+					.replace(R.id.container, flutterFragment, TAG_FLUTTER).commit();
 		}
 		preferences = PreferenceManager.getDefaultSharedPreferences(this);
 		if (!preferences.contains(PREF_TOOLBAR)) {
@@ -179,9 +200,44 @@ public class MainActivity extends BaseActivity {
 		preferences.edit().putString(PREF_EMULATOR_DIR, path).apply();
 	}
 
+	private FlutterEngine getEngine() {
+		FlutterEngine engine = FlutterEngineCache.getInstance().get(ENGINE_ID);
+		if (engine == null) {
+			engine = new FlutterEngine(getApplicationContext());
+			engine.getDartExecutor().executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault());
+			FlutterEngineCache.getInstance().put(ENGINE_ID, engine);
+		}
+		return engine;
+	}
+
+	@Override
+	protected void onDestroy() {
+		bridge.detach();
+		super.onDestroy();
+	}
+
+	@Override
+	protected void onPostResume() {
+		super.onPostResume();
+		flutterFragment.onPostResume();
+	}
+
+	@Override
+	public void onUserLeaveHint() {
+		super.onUserLeaveHint();
+		flutterFragment.onUserLeaveHint();
+	}
+
+	@Override
+	public void onTrimMemory(int level) {
+		super.onTrimMemory(level);
+		flutterFragment.onTrimMemory(level);
+	}
+
 	@Override
 	protected void onNewIntent(Intent intent) {
 		super.onNewIntent(intent);
+		flutterFragment.onNewIntent(intent);
 		Uri uri = intent.getData();
 		if (uri != null) {
 			InstallerDialog.newInstance(uri).show(getSupportFragmentManager(), "installer");
