@@ -236,6 +236,8 @@ def buildFlutterAar = tasks.register('buildFlutterAar', Exec) {
     commandLine flutter, 'build', 'aar', '--no-debug', '--no-profile'
     inputs.dir(new File(flutterUiDir, 'lib'))
     inputs.file(new File(flutterUiDir, 'pubspec.yaml'))
+    inputs.file(new File(flutterUiDir, 'pubspec.lock'))
+    inputs.property('flutter', flutter)
     outputs.dir(new File(flutterUiDir, 'build/host/outputs/repo'))
 }
 tasks.named('preBuild') { dependsOn buildFlutterAar }

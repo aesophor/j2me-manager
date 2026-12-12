@@ -15,13 +15,16 @@ class J2meApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'J2ME Manager',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.build(light: true),
-      darkTheme: AppTheme.build(light: false),
-      themeMode: ThemeMode.system,
-      home: HomeScreen(bridge: bridge),
+    return ListenableBuilder(
+      listenable: bridge,
+      builder: (context, _) => MaterialApp(
+        title: 'J2ME Manager',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.build(light: true),
+        darkTheme: AppTheme.build(light: false, pitchBlack: bridge.pitchBlack),
+        themeMode: ThemeMode.system,
+        home: HomeScreen(bridge: bridge),
+      ),
     );
   }
 }

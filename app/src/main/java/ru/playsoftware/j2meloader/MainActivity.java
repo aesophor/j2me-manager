@@ -75,6 +75,8 @@ public class MainActivity extends BaseActivity {
 
 	@Override
 	public void onCreate(@Nullable Bundle savedInstanceState) {
+		// Before super.onCreate: a restored FlutterFragment looks the engine up as it re-attaches
+		FlutterEngine engine = getEngine();
 		super.onCreate(savedInstanceState);
 		setContentView(R.layout.activity_main);
 		if (FileUtils.isExternalStorageLegacy()) {
@@ -91,7 +93,7 @@ public class MainActivity extends BaseActivity {
 			}
 		}
 		bridge = new FlutterBridge(this, uri);
-		bridge.attach(getEngine());
+		bridge.attach(engine);
 		flutterFragment = (FlutterFragment) getSupportFragmentManager().findFragmentByTag(TAG_FLUTTER);
 		if (flutterFragment == null) {
 			flutterFragment = FlutterFragment.withCachedEngine(ENGINE_ID)

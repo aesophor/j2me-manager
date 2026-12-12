@@ -11,14 +11,39 @@ class MidletApp {
   final bool canReinstall;
 
   MidletApp.fromMap(Map<Object?, Object?> m)
-      : id = m['id'] as int,
-        title = (m['title'] as String?) ?? '',
-        author = (m['author'] as String?) ?? '',
-        version = (m['version'] as String?) ?? '',
-        icon = m['icon'] as String?,
-        canReinstall = (m['canReinstall'] as bool?) ?? false;
+    : id = m['id'] as int,
+      title = (m['title'] as String?) ?? '',
+      author = (m['author'] as String?) ?? '',
+      version = (m['version'] as String?) ?? '',
+      icon = m['icon'] as String?,
+      canReinstall = (m['canReinstall'] as bool?) ?? false;
 
   bool matches(String q) => q.isEmpty || title.toLowerCase().contains(q) || author.toLowerCase().contains(q);
+}
+
+/// Values behind the app Settings screen (SharedPreferences, read and written in Java).
+class EmulatorSettings {
+  final Map<String, Object?> values;
+  final List<String> themeEntries;
+  final List<String> themeValues;
+  final List<String> languageTags;
+  final List<String> languageNames;
+  final String language;
+  final String emulatorDir;
+  final bool showCutout;
+
+  EmulatorSettings.fromMap(Map<Object?, Object?> m)
+    : values = (m['values'] as Map<Object?, Object?>).cast<String, Object?>(),
+      themeEntries = (m['themeEntries'] as List<Object?>).cast<String>(),
+      themeValues = (m['themeValues'] as List<Object?>).cast<String>(),
+      languageTags = (m['languageTags'] as List<Object?>).cast<String>(),
+      languageNames = (m['languageNames'] as List<Object?>).cast<String>(),
+      language = m['language'] as String,
+      emulatorDir = m['emulatorDir'] as String,
+      showCutout = m['showCutout'] as bool;
+
+  bool flag(String key) => values[key] == true;
+  String str(String key) => (values[key] as String?) ?? '';
 }
 
 /// Talks to MainActivity over the 'j2me/bridge' channel. The app list, sort
@@ -34,11 +59,24 @@ class Bridge extends ChangeNotifier {
   bool shortcutSupported = false;
   String version = '';
   bool loaded = false;
+  EmulatorSettings? settings;
+
+  /// Bumped when the host activity attaches again; the UI resets its state.
+  int reloads = 0;
+
+  /// Black background setting: pitch black dark theme, like nfile's AMOLED mode.
+  bool get pitchBlack => settings?.flag('pref_black_background') ?? false;
 
   Bridge() {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'apps') {
         _setApps(call.arguments as List<Object?>);
+        notifyListeners();
+      } else if (call.method == 'reload') {
+        reloads++;
+        await _init();
+      } else if (call.method == 'settings') {
+        settings = EmulatorSettings.fromMap(call.arguments as Map<Object?, Object?>);
         notifyListeners();
       } else if (call.method == 'sort') {
         sort = call.arguments as int;
@@ -58,10 +96,14 @@ class Bridge extends ChangeNotifier {
       grid = r['grid'] as bool;
       shortcutSupported = r['shortcutSupported'] as bool;
       version = r['version'] as String;
+      settings = EmulatorSettings.fromMap(r['settings'] as Map<Object?, Object?>);
       final list = r['apps'] as List<Object?>?;
       if (list != null) _setApps(list);
     } on MissingPluginException {
       // Running without the host (flutter run on its own): show the empty state.
+      loaded = true;
+    } catch (e, st) {
+      debugPrint('Bridge init failed: $e\n$st');
       loaded = true;
     }
     notifyListeners();
@@ -97,6 +139,16 @@ class Bridge extends ChangeNotifier {
   void open(String screen) => _call('open', {'screen': screen});
   Future<bool> saveLog() async => (await _call<bool>('saveLog')) ?? false;
   void exit() => _call('exit');
+  void pickEmulatorDir() => _call('pickEmulatorDir');
+  void setLanguage(String tag) => _call('setLanguage', {'tag': tag});
+
+  /// Saved in Java; the change comes back as a 'settings' message. Updated here
+  /// too so the switch moves at once.
+  void setPref(String key, Object value) {
+    settings?.values[key] = value;
+    notifyListeners();
+    _call('setPref', {'key': key, 'value': value});
+  }
 
   void setGrid(bool value) {
     grid = value;

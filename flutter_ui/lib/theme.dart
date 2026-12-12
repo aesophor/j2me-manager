@@ -6,7 +6,7 @@ class AppTheme {
   static const Color seedColor = Color(0xFF369FE7);
   static final _buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
 
-  static ThemeData build({required bool light}) {
+  static ThemeData build({required bool light, bool pitchBlack = false}) {
     final brightness = light ? Brightness.light : Brightness.dark;
     final colorScheme = ColorScheme.fromSeed(
       seedColor: seedColor,
@@ -16,8 +16,9 @@ class AppTheme {
     ).copyWith(primary: seedColor);
 
     final primary = colorScheme.primary;
-    const pitchGrey = Color.fromARGB(255, 35, 35, 35);
-    Color tint(int a) => primary.withAlpha((a * 0.8).round());
+    final pitchGrey = pitchBlack ? const Color.fromARGB(255, 20, 20, 20) : const Color.fromARGB(255, 35, 35, 35);
+    final black = pitchBlack && !light ? Colors.black : null;
+    Color tint(int a) => primary.withAlpha((a * (pitchBlack ? 0.1 : 0.8)).round());
 
     final cardColor = Color.alphaBlend(tint(35), light ? Colors.white : pitchGrey);
     final iconColor = light ? const Color.fromARGB(200, 40, 40, 40) : const Color.fromARGB(200, 233, 233, 233);
@@ -25,9 +26,9 @@ class AppTheme {
     return ThemeData(
       brightness: brightness,
       useMaterial3: true,
-      colorScheme: colorScheme,
+      colorScheme: black == null ? colorScheme : colorScheme.copyWith(surface: Colors.black),
       fontFamilyFallback: const ['sans-serif', 'Roboto'],
-      scaffoldBackgroundColor: light ? Color.alphaBlend(primary.withAlpha(10), Colors.white) : null,
+      scaffoldBackgroundColor: black ?? (light ? Color.alphaBlend(primary.withAlpha(10), Colors.white) : null),
       splashColor: Colors.transparent,
       highlightColor: light ? Colors.black.withAlpha(20) : Colors.white.withAlpha(10),
       focusColor: primary.withAlpha(40),
@@ -36,7 +37,7 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        backgroundColor: light ? Color.alphaBlend(primary.withAlpha(25), Colors.white) : null,
+        backgroundColor: black ?? (light ? Color.alphaBlend(primary.withAlpha(25), Colors.white) : null),
         actionsIconTheme: IconThemeData(color: iconColor),
         iconTheme: IconThemeData(color: iconColor),
         titleTextStyle: TextStyle(
@@ -53,7 +54,7 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(36)),
         backgroundColor: light
             ? Color.alphaBlend(tint(60), Colors.white)
-            : Color.alphaBlend(tint(20), const Color.fromARGB(255, 12, 12, 12)),
+            : Color.alphaBlend(tint(20), black ?? const Color.fromARGB(255, 12, 12, 12)),
       ),
       popupMenuTheme: PopupMenuThemeData(
         surfaceTintColor: Colors.transparent,
@@ -68,7 +69,7 @@ class AppTheme {
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.only(topRight: Radius.circular(28), bottomRight: Radius.circular(28)),
         ),
-        backgroundColor: light ? null : colorScheme.surfaceContainerLow,
+        backgroundColor: light ? null : (black ?? colorScheme.surfaceContainerLow),
       ),
       snackBarTheme: const SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
@@ -100,14 +101,18 @@ abstract final class ContextMenu {
   static const Color destructiveColor = Colors.redAccent;
 
   static PopupMenuItem<T> item<T>(T value, IconData icon, String label, {Color? color}) => PopupMenuItem<T>(
-        height: itemHeight,
-        value: value,
-        child: Row(children: [
-          Icon(icon, size: iconSize, color: color),
-          const SizedBox(width: iconGap),
-          Flexible(child: Text(label, style: labelStyle.copyWith(color: color))),
-        ]),
-      );
+    height: itemHeight,
+    value: value,
+    child: Row(
+      children: [
+        Icon(icon, size: iconSize, color: color),
+        const SizedBox(width: iconGap),
+        Flexible(
+          child: Text(label, style: labelStyle.copyWith(color: color)),
+        ),
+      ],
+    ),
+  );
 
   static PopupMenuItem<T> destructive<T>(T value, IconData icon, String label) =>
       item(value, icon, label, color: destructiveColor);
@@ -117,14 +122,21 @@ abstract final class ContextMenu {
       PopupMenuItem<T>(
         height: itemHeight,
         value: value,
-        child: Builder(builder: (context) {
-          final primary = Theme.of(context).colorScheme.primary;
-          return Row(children: [
-            SizedBox(width: 24, child: checked ? Icon(Icons.check, size: iconSize, color: primary) : null),
-            const SizedBox(width: iconGap),
-            Flexible(child: Text(label, style: labelStyle)),
-            if (trailing != null) ...[const SizedBox(width: 8), Icon(trailing, size: 16, color: primary)],
-          ]);
-        }),
+        child: Builder(
+          builder: (context) {
+            final primary = Theme.of(context).colorScheme.primary;
+            return Row(
+              children: [
+                SizedBox(
+                  width: 24,
+                  child: checked ? Icon(Icons.check, size: iconSize, color: primary) : null,
+                ),
+                const SizedBox(width: iconGap),
+                Flexible(child: Text(label, style: labelStyle)),
+                if (trailing != null) ...[const SizedBox(width: 8), Icon(trailing, size: 16, color: primary)],
+              ],
+            );
+          },
+        ),
       );
 }

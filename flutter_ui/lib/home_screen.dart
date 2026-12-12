@@ -20,7 +20,9 @@ class _HomeScreenState extends State<HomeScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
+  final _firstTileFocus = FocusNode();
   String _query = '';
+  int _reloads = 0;
 
   Bridge get b => widget.bridge;
 
@@ -39,10 +41,29 @@ class _HomeScreenState extends State<HomeScreen> {
     b.removeListener(_onBridge);
     _search.dispose();
     _searchFocus.dispose();
+    _firstTileFocus.dispose();
     super.dispose();
   }
 
-  void _onBridge() => setState(() {});
+  void _onBridge() {
+    if (b.reloads != _reloads) {
+      // Activity recreated or relaunched (e.g. after Exit): start from a clean list
+      _reloads = b.reloads;
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      _search.clear();
+    }
+    setState(() {});
+    // A deleted tile takes focus with it: put it back on the list
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final primary = FocusManager.instance.primaryFocus;
+      if (primary == null || primary is FocusScopeNode) _focusList();
+    });
+  }
+
+  void _focusList() {
+    if (_firstTileFocus.context != null) _firstTileFocus.requestFocus();
+  }
 
   void _toast(String msg) {
     ScaffoldMessenger.of(context)
@@ -58,6 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Typing a letter anywhere on the list jumps into the search field (Q25 keyboard).
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent || _searchFocus.hasFocus) return KeyEventResult.ignored;
+    if (_scaffoldKey.currentState?.isDrawerOpen ?? false) return KeyEventResult.ignored;
     final ch = e.character;
     if (ch == null || ch.isEmpty || ch.codeUnitAt(0) < 0x20 || ch.trim().isEmpty) return KeyEventResult.ignored;
     if (HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isAltPressed) {
@@ -102,7 +124,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _rename(MidletApp app) async {
-    final ctl = TextEditingController(text: app.title)..selection = TextSelection(baseOffset: 0, extentOffset: app.title.length);
+    final ctl = TextEditingController(text: app.title)
+      ..selection = TextSelection(baseOffset: 0, extentOffset: app.title.length);
     final title = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -162,6 +185,8 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       },
       child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
         onKeyEvent: _onKey,
         child: Scaffold(
           key: _scaffoldKey,
@@ -169,20 +194,24 @@ class _HomeScreenState extends State<HomeScreen> {
           appBar: AppBar(
             toolbarHeight: 64,
             titleSpacing: 4,
-            title: Row(children: [
-              const Text('Games', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600)),
-              const SizedBox(width: 10),
-              if (b.loaded && b.apps.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary.withAlpha(36),
-                    borderRadius: BorderRadius.circular(8),
+            title: Row(
+              children: [
+                const Text('Games', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600)),
+                const SizedBox(width: 10),
+                if (b.loaded && b.apps.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary.withAlpha(36),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '${b.apps.length}',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: theme.colorScheme.primary),
+                    ),
                   ),
-                  child: Text('${b.apps.length}',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: theme.colorScheme.primary)),
-                ),
-            ]),
+              ],
+            ),
             actions: [
               PopupMenuButton<int>(
                 icon: const Icon(Icons.swap_vert_rounded),
@@ -190,11 +219,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 onSelected: b.setSort,
                 itemBuilder: (_) => [
                   for (var i = 0; i < b.sortEntries.length; i++)
-                    ContextMenu.checked(i, b.sortEntries[i],
-                        checked: b.sortIndex == i,
-                        trailing: b.sortIndex == i
-                            ? (b.sortDescending ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded)
-                            : null),
+                    ContextMenu.checked(
+                      i,
+                      b.sortEntries[i],
+                      checked: b.sortIndex == i,
+                      trailing: b.sortIndex == i
+                          ? (b.sortDescending ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded)
+                          : null,
+                    ),
                 ],
               ),
               IconButton(
@@ -207,13 +239,20 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           body: SafeArea(
             top: false,
-            child: Column(children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                child: _SearchBar(controller: _search, focusNode: _searchFocus, hint: b.s('search')),
-              ),
-              Expanded(child: _body(apps)),
-            ]),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                  child: _SearchBar(
+                    controller: _search,
+                    focusNode: _searchFocus,
+                    hint: b.s('search'),
+                    onDown: _focusList,
+                  ),
+                ),
+                Expanded(child: _body(apps)),
+              ],
+            ),
           ),
         ),
       ),
@@ -222,7 +261,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _body(List<MidletApp> apps) {
     if (!b.loaded) return const SizedBox.shrink();
-    if (b.apps.isEmpty) return _EmptyState(text: b.s('no_data_for_display'), action: b.s('install', 'Install'), onAction: b.install);
+    if (b.apps.isEmpty) {
+      return _EmptyState(text: b.s('no_data_for_display'), action: b.s('install', 'Install'), onAction: b.install);
+    }
     if (apps.isEmpty) return _EmptyState(text: b.s('no_data_for_display'));
 
     if (b.grid) {
@@ -239,6 +280,7 @@ class _HomeScreenState extends State<HomeScreen> {
           key: ValueKey(apps[i].id),
           app: apps[i],
           autofocus: i == 0,
+          focusNode: i == 0 ? _firstTileFocus : null,
           onTap: () => b.launch(apps[i]),
           onMenu: (p) => _showAppMenu(apps[i], p),
         ),
@@ -252,6 +294,7 @@ class _HomeScreenState extends State<HomeScreen> {
         key: ValueKey(apps[i].id),
         app: apps[i],
         autofocus: i == 0,
+        focusNode: i == 0 ? _firstTileFocus : null,
         onTap: () => b.launch(apps[i]),
         onMenu: (p) => _showAppMenu(apps[i], p),
       ),
@@ -264,7 +307,8 @@ class _SearchBar extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final String hint;
-  const _SearchBar({required this.controller, required this.focusNode, required this.hint});
+  final VoidCallback onDown;
+  const _SearchBar({required this.controller, required this.focusNode, required this.hint, required this.onDown});
 
   @override
   Widget build(BuildContext context) {
@@ -276,39 +320,49 @@ class _SearchBar extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: theme.dividerColor.withAlpha(30)),
       ),
-      child: Row(children: [
-        const SizedBox(width: 16),
-        Icon(Icons.search_rounded, size: 22, color: theme.iconTheme.color?.withAlpha(150)),
-        const SizedBox(width: 12),
-        Expanded(
-          child: TextField(
-            controller: controller,
-            focusNode: focusNode,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (_) => FocusScope.of(context).nextFocus(),
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.primary),
-            decoration: InputDecoration(
-              hintText: hint,
-              filled: false,
-              border: InputBorder.none,
-              isCollapsed: true,
-              hintStyle: TextStyle(fontWeight: FontWeight.w500, color: theme.hintColor),
+      child: Row(
+        children: [
+          const SizedBox(width: 16),
+          Icon(Icons.search_rounded, size: 22, color: theme.iconTheme.color?.withAlpha(150)),
+          const SizedBox(width: 12),
+          Expanded(
+            // A one-line field has no use for Up/Down: let the D-pad leave it
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.arrowDown): onDown,
+                const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+                    focusNode.focusInDirection(TraversalDirection.up),
+              },
+              child: TextField(
+                controller: controller,
+                focusNode: focusNode,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => onDown(),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.primary),
+                decoration: InputDecoration(
+                  hintText: hint,
+                  filled: false,
+                  border: InputBorder.none,
+                  isCollapsed: true,
+                  hintStyle: TextStyle(fontWeight: FontWeight.w500, color: theme.hintColor),
+                ),
+              ),
             ),
           ),
-        ),
-        ListenableBuilder(
-          listenable: controller,
-          builder: (_, _) => controller.text.isEmpty
-              ? const SizedBox(width: 12)
-              : IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                  onPressed: () {
-                    controller.clear();
-                    focusNode.unfocus();
-                  },
-                ),
-        ),
-      ]),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (_, _) => controller.text.isEmpty
+                ? const SizedBox(width: 12)
+                : IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    onPressed: () {
+                      controller.clear();
+                      focusNode.unfocus();
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -323,19 +377,34 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(color: theme.colorScheme.primary.withAlpha(20), shape: BoxShape.circle),
-          child: Icon(Icons.videogame_asset_off_outlined, size: 44, color: theme.colorScheme.primary),
-        ),
-        const SizedBox(height: 16),
-        Text(text, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withAlpha(180))),
-        if (action != null) ...[
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(color: theme.colorScheme.primary.withAlpha(20), shape: BoxShape.circle),
+            child: Icon(Icons.videogame_asset_off_outlined, size: 44, color: theme.colorScheme.primary),
+          ),
           const SizedBox(height: 16),
-          FilledButton.icon(autofocus: true, onPressed: onAction, icon: const Icon(Icons.add_rounded), label: Text(action!)),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: theme.colorScheme.onSurface.withAlpha(180),
+            ),
+          ),
+          if (action != null) ...[
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              autofocus: true,
+              onPressed: onAction,
+              icon: const Icon(Icons.add_rounded),
+              label: Text(action!),
+            ),
+          ],
         ],
-      ]),
+      ),
     );
   }
 }

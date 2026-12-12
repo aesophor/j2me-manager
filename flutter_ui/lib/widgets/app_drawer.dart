@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../bridge.dart';
+import '../screens/settings_screen.dart';
 
 /// Side drawer in nfile's layout: big title, small caps section labels, rounded rows.
 class AppDrawer extends StatelessWidget {
@@ -19,41 +20,78 @@ class AppDrawer extends StatelessWidget {
     return Drawer(
       width: 290,
       child: SafeArea(
-        child: Column(children: [
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.zero,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(28, 18, 16, 10),
-                  child: Text('J2ME Manager',
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(28, 18, 16, 10),
+                    child: Text(
+                      'J2ME Manager',
                       style: TextStyle(
-                          fontSize: 22, fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface.withAlpha(230))),
-                ),
-                const _Section('Library'),
-                _Row(icon: Icons.videogame_asset_outlined, label: 'Games', selected: true, onTap: () => Navigator.pop(context)),
-                _Row(icon: Icons.tune_rounded, label: bridge.s('profiles'), onTap: () => go(() => bridge.open('profiles'))),
-                _Row(icon: Icons.add_rounded, label: bridge.s('install', 'Install'), onTap: () => go(bridge.install)),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 26, vertical: 8),
-                  child: Divider(radius: BorderRadius.all(Radius.circular(4))),
-                ),
-                const _Section('Emulator'),
-                _Row(icon: Icons.settings_outlined, label: bridge.s('action_settings'), onTap: () => go(() => bridge.open('settings'))),
-                _Row(icon: Icons.help_outline_rounded, label: bridge.s('help'), onTap: () => go(() => bridge.open('help'))),
-                _Row(icon: Icons.info_outline_rounded, label: bridge.s('about'), onTap: () => go(() => bridge.open('about'))),
-                _Row(icon: Icons.bug_report_outlined, label: bridge.s('save_log'), onTap: () => go(onSaveLog)),
-                _Row(icon: Icons.logout_rounded, label: bridge.s('exit'), onTap: () => go(bridge.exit)),
-              ],
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        color: theme.colorScheme.onSurface.withAlpha(230),
+                      ),
+                    ),
+                  ),
+                  const _Section('Library'),
+                  _Row(
+                    icon: Icons.videogame_asset_outlined,
+                    label: 'Games',
+                    selected: true,
+                    onTap: () => Navigator.pop(context),
+                  ),
+                  _Row(
+                    icon: Icons.tune_rounded,
+                    label: bridge.s('profiles'),
+                    onTap: () => go(() => bridge.open('profiles')),
+                  ),
+                  _Row(icon: Icons.add_rounded, label: bridge.s('install', 'Install'), onTap: () => go(bridge.install)),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 26, vertical: 8),
+                    child: Divider(radius: BorderRadius.all(Radius.circular(4))),
+                  ),
+                  const _Section('Emulator'),
+                  _Row(
+                    icon: Icons.settings_outlined,
+                    label: bridge.s('action_settings'),
+                    onTap: () => go(
+                      () => Navigator.of(
+                        context,
+                      ).push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(bridge: bridge))),
+                    ),
+                  ),
+                  _Row(
+                    icon: Icons.help_outline_rounded,
+                    label: bridge.s('help'),
+                    onTap: () => go(() => bridge.open('help')),
+                  ),
+                  _Row(
+                    icon: Icons.info_outline_rounded,
+                    label: bridge.s('about'),
+                    onTap: () => go(() => bridge.open('about')),
+                  ),
+                  _Row(icon: Icons.bug_report_outlined, label: bridge.s('save_log'), onTap: () => go(onSaveLog)),
+                  _Row(icon: Icons.logout_rounded, label: bridge.s('exit'), onTap: () => go(bridge.exit)),
+                ],
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text('J2ME Manager ${bridge.version}',
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                'J2ME Manager ${bridge.version}',
                 style: TextStyle(
-                    fontSize: 11.5, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withAlpha(100))),
-          ),
-        ]),
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.onSurface.withAlpha(100),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -65,14 +103,17 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(left: 26, top: 12, bottom: 8),
-        child: Text(label.toUpperCase(),
-            style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.0,
-                color: Theme.of(context).colorScheme.primary.withAlpha(200))),
-      );
+    padding: const EdgeInsets.only(left: 26, top: 12, bottom: 8),
+    child: Text(
+      label.toUpperCase(),
+      style: TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 1.0,
+        color: Theme.of(context).colorScheme.primary.withAlpha(200),
+      ),
+    ),
+  );
 }
 
 class _Row extends StatelessWidget {
@@ -96,14 +137,18 @@ class _Row extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(children: [
-              Icon(icon, size: 22, color: selected ? fg : null),
-              const SizedBox(width: 20),
-              Expanded(
-                child: Text(label,
-                    style: TextStyle(fontSize: 15, fontWeight: selected ? FontWeight.bold : FontWeight.w600, color: fg)),
-              ),
-            ]),
+            child: Row(
+              children: [
+                Icon(icon, size: 22, color: selected ? fg : null),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(fontSize: 15, fontWeight: selected ? FontWeight.bold : FontWeight.w600, color: fg),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

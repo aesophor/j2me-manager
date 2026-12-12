@@ -46,6 +46,7 @@ class _TileFrame extends StatefulWidget {
   final void Function(Offset globalPosition) onMenu;
   final double radius;
   final bool autofocus;
+  final FocusNode? focusNode;
   final Widget child;
 
   const _TileFrame({
@@ -53,6 +54,7 @@ class _TileFrame extends StatefulWidget {
     required this.onMenu,
     required this.radius,
     required this.autofocus,
+    required this.focusNode,
     required this.child,
   });
 
@@ -63,6 +65,23 @@ class _TileFrame extends StatefulWidget {
 class _TileFrameState extends State<_TileFrame> {
   bool _focused = false;
   Offset? _pressAt;
+
+  // The ring only shows in keyboard mode; redraw when the first key press switches to it
+  void _onHighlightMode(FocusHighlightMode _) {
+    if (_focused && mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addHighlightModeListener(_onHighlightMode);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeHighlightModeListener(_onHighlightMode);
+    super.dispose();
+  }
 
   void _menuFromKeyboard() {
     final box = context.findRenderObject() as RenderBox?;
@@ -79,6 +98,9 @@ class _TileFrameState extends State<_TileFrame> {
       bindings: {
         const SingleActivator(LogicalKeyboardKey.contextMenu): _menuFromKeyboard,
         const SingleActivator(LogicalKeyboardKey.f10, shift: true): _menuFromKeyboard,
+        // For keyboards without a Menu key (Q25)
+        const SingleActivator(LogicalKeyboardKey.enter, shift: true): _menuFromKeyboard,
+        const SingleActivator(LogicalKeyboardKey.enter, alt: true): _menuFromKeyboard,
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
@@ -96,6 +118,7 @@ class _TileFrameState extends State<_TileFrame> {
           child: InkWell(
             customBorder: shape,
             autofocus: widget.autofocus,
+            focusNode: widget.focusNode,
             onFocusChange: (f) => setState(() => _focused = f),
             onTap: widget.onTap,
             onTapDown: (d) => _pressAt = d.globalPosition,
@@ -114,8 +137,16 @@ class AppGridCard extends StatelessWidget {
   final VoidCallback onTap;
   final void Function(Offset) onMenu;
   final bool autofocus;
+  final FocusNode? focusNode;
 
-  const AppGridCard({super.key, required this.app, required this.onTap, required this.onMenu, this.autofocus = false});
+  const AppGridCard({
+    super.key,
+    required this.app,
+    required this.onTap,
+    required this.onMenu,
+    this.autofocus = false,
+    this.focusNode,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -126,6 +157,7 @@ class AppGridCard extends StatelessWidget {
       onMenu: onMenu,
       radius: 20,
       autofocus: autofocus,
+      focusNode: focusNode,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -147,26 +179,37 @@ class AppGridCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(app.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                Text(
+                  app.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                ),
                 const SizedBox(height: 2),
-                Row(children: [
-                  Expanded(
-                    child: Text(app.author,
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: muted)),
-                  ),
-                  if (app.version.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4),
-                      child: Text(app.version,
-                          style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: theme.colorScheme.primary.withAlpha(200))),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        app.author,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: muted),
+                      ),
                     ),
-                ]),
+                    if (app.version.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4),
+                        child: Text(
+                          app.version,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.primary.withAlpha(200),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -183,7 +226,16 @@ class AppListRow extends StatelessWidget {
   final void Function(Offset) onMenu;
   final bool autofocus;
 
-  const AppListRow({super.key, required this.app, required this.onTap, required this.onMenu, this.autofocus = false});
+  final FocusNode? focusNode;
+
+  const AppListRow({
+    super.key,
+    required this.app,
+    required this.onTap,
+    required this.onMenu,
+    this.autofocus = false,
+    this.focusNode,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -195,38 +247,49 @@ class AppListRow extends StatelessWidget {
       onMenu: onMenu,
       radius: 12,
       autofocus: autofocus,
+      focusNode: focusNode,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
-        child: Row(children: [
-          AppIcon(app: app, size: 48),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(app.title,
+        child: Row(
+          children: [
+            AppIcon(app: app, size: 48),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    app.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                if (sub.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: muted)),
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                  ),
+                  if (sub.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: muted),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          // Pointer only; keyboard users get the menu key on the row
-          ExcludeFocus(
-            child: Builder(
-            builder: (ctx) => IconButton(
-              icon: const Icon(Icons.more_vert),
-              onPressed: () {
-                final box = ctx.findRenderObject() as RenderBox;
-                onMenu(box.localToGlobal(box.size.bottomCenter(Offset.zero)));
-              },
+            // Pointer only; keyboard users get the menu key on the row
+            ExcludeFocus(
+              child: Builder(
+                builder: (ctx) => IconButton(
+                  icon: const Icon(Icons.more_vert),
+                  onPressed: () {
+                    final box = ctx.findRenderObject() as RenderBox;
+                    onMenu(box.localToGlobal(box.size.bottomCenter(Offset.zero)));
+                  },
+                ),
+              ),
             ),
-          )),
-        ]),
+          ],
+        ),
       ),
     );
   }

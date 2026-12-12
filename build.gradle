@@ -6,6 +6,7 @@ plugins {
 
 tasks.register('clean', Delete) {
     delete rootProject.buildDir
+    delete 'flutter_ui/build'
 }
 
 ext {
