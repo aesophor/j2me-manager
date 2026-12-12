@@ -14,6 +14,9 @@ class SettingsTile extends StatelessWidget {
   final bool? value;
   final bool autofocus;
 
+  /// [trailing] holds its own buttons: let taps reach them.
+  final bool interactiveTrailing;
+
   const SettingsTile({
     super.key,
     required this.icon,
@@ -23,6 +26,7 @@ class SettingsTile extends StatelessWidget {
     this.trailing,
     this.value,
     this.autofocus = false,
+    this.interactiveTrailing = false,
   });
 
   @override
@@ -58,7 +62,7 @@ class SettingsTile extends StatelessWidget {
         subtitle: subtitle == null || subtitle!.isEmpty
             ? null
             : Text(subtitle!, style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface.withAlpha(153))),
-        trailing: trailing != null ? IgnorePointer(child: trailing) : null,
+        trailing: trailing == null ? null : (interactiveTrailing ? trailing : IgnorePointer(child: trailing)),
         onTap: onTap,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),

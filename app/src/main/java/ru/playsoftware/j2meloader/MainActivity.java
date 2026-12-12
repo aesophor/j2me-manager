@@ -41,11 +41,10 @@ import java.util.Map;
 import io.flutter.embedding.android.FlutterFragment;
 import io.flutter.embedding.android.RenderMode;
 import io.flutter.embedding.engine.FlutterEngine;
-import io.flutter.embedding.engine.FlutterEngineCache;
-import io.flutter.embedding.engine.dart.DartExecutor;
 import ru.playsoftware.j2meloader.applist.AppListModel;
 import ru.playsoftware.j2meloader.applist.FlutterBridge;
 import ru.playsoftware.j2meloader.base.BaseActivity;
+import ru.playsoftware.j2meloader.base.FlutterEngines;
 import ru.playsoftware.j2meloader.config.Config;
 import ru.playsoftware.j2meloader.util.FileUtils;
 import ru.playsoftware.j2meloader.util.PickDirResultContract;
@@ -65,7 +64,7 @@ public class MainActivity extends BaseActivity {
 			new PickDirResultContract(),
 			this::onPickDirResult);
 
-	private static final String ENGINE_ID = "launcher";
+	private static final String ENGINE_ID = FlutterEngines.LAUNCHER;
 	private static final String TAG_FLUTTER = "flutter";
 
 	private SharedPreferences preferences;
@@ -203,13 +202,7 @@ public class MainActivity extends BaseActivity {
 	}
 
 	private FlutterEngine getEngine() {
-		FlutterEngine engine = FlutterEngineCache.getInstance().get(ENGINE_ID);
-		if (engine == null) {
-			engine = new FlutterEngine(getApplicationContext());
-			engine.getDartExecutor().executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault());
-			FlutterEngineCache.getInstance().put(ENGINE_ID, engine);
-		}
-		return engine;
+		return FlutterEngines.get(this, ENGINE_ID, "main");
 	}
 
 	@Override

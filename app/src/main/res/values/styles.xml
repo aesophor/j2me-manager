@@ -15,7 +15,11 @@
         <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
     </style>
 
-    <style name="AppTheme.Launch" />
+    <!-- ConfigActivity: no action bar, its settings screen is Flutter -->
+    <style name="AppTheme.Launch">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+    </style>
 
     <style name="AppTheme.NoActionBar">
         <item name="windowActionBar">false</item>

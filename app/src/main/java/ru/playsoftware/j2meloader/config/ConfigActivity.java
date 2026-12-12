@@ -1,6 +1,7 @@
 /*
- * Copyright 2018 Nikita Shakarun
- * Copyright 2020 Yury Kharchenko
+ * Copyright 2015-2016 Nickolay Savchenko
+ * Copyright 2017-2018 Nikita Shakarun
+ * Copyright 2019-2022 Yury Kharchenko
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -20,39 +21,19 @@ package ru.playsoftware.j2meloader.config;
 import static ru.playsoftware.j2meloader.util.Constants.ACTION_EDIT;
 import static ru.playsoftware.j2meloader.util.Constants.ACTION_EDIT_PROFILE;
 import static ru.playsoftware.j2meloader.util.Constants.KEY_MIDLET_NAME;
+import static ru.playsoftware.j2meloader.util.Constants.PREF_BLACK_BACKGROUND;
 import static ru.playsoftware.j2meloader.util.Constants.PREF_DEFAULT_PROFILE;
 
-import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.res.Configuration;
-import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
-import android.text.Editable;
-import android.text.InputFilter;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.TextWatcher;
-import android.text.style.ForegroundColorSpan;
+import android.util.DisplayMetrics;
 import android.util.Log;
-import android.util.TypedValue;
-import android.view.Display;
-import android.view.LayoutInflater;
-import android.view.Menu;
-import android.view.MenuInflater;
-import android.view.MenuItem;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
-import android.widget.CompoundButton;
-import android.widget.EditText;
-import android.widget.ListView;
-import android.widget.TextView;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -60,75 +41,106 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
-import androidx.appcompat.widget.PopupMenu;
-import androidx.core.content.ContextCompat;
-import androidx.core.widget.TextViewCompat;
-import androidx.fragment.app.FragmentManager;
+import androidx.core.view.ViewCompat;
 import androidx.preference.PreferenceManager;
+
+import com.google.gson.annotations.SerializedName;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
-import javax.microedition.lcdui.keyboard.KeyMapper;
+import io.flutter.embedding.android.FlutterFragment;
+import io.flutter.embedding.android.RenderMode;
+import io.flutter.embedding.engine.FlutterEngine;
+import io.flutter.plugin.common.MethodCall;
+import io.flutter.plugin.common.MethodChannel;
 import javax.microedition.shell.MicroActivity;
 import javax.microedition.util.ContextHolder;
-
 import ru.playsoftware.j2meloader.R;
 import ru.playsoftware.j2meloader.base.BaseActivity;
-import ru.playsoftware.j2meloader.databinding.ActivityConfigBinding;
-import ru.playsoftware.j2meloader.databinding.DialogChangePresetBinding;
+import ru.playsoftware.j2meloader.base.FlutterEngines;
 import ru.playsoftware.j2meloader.settings.KeyMapperActivity;
 import ru.playsoftware.j2meloader.util.FileUtils;
-import yuku.ambilwarna.AmbilWarnaDialog;
 
-public class ConfigActivity extends BaseActivity implements View.OnClickListener, ShaderTuneDialog.Callback {
+/**
+ * Per-game (or per-profile) settings. Starts the game straight away when its config already
+ * exists; otherwise shows the Flutter settings screen (flutter_ui/lib/config/) over the
+ * "j2me/config" channel. The settings stay in {@link ProfileModel} / config.json: Flutter only
+ * edits them, keyed by their {@link SerializedName}.
+ */
+public class ConfigActivity extends BaseActivity implements MethodChannel.MethodCallHandler {
 	private static final String TAG = ConfigActivity.class.getSimpleName();
+	private static final String CHANNEL = "j2me/config";
+	private static final String TAG_FLUTTER = "flutter";
 	private static final String RESOLUTION_TEMPLATE = " x ";
+	private static final String PREF_RESOLUTIONS = "ResolutionsPreset";
+	/** Fields not edited as plain values (handled on their own, or not at all) */
+	private static final Set<String> SPECIAL_FIELDS = new HashSet<>(Arrays.asList(
+			"Version", "Shader", "KeyCodeMap", "KeyMappings"));
 
-	protected ArrayList<String> screenPresets = new ArrayList<>();
-	protected Set<String> customPresets = new HashSet<>();
-	private AlertDialog presetsDialog;
-	private ResolutionAdapter presetsAdapter;
-
-	protected ArrayList<int[]> fontPresetValues = new ArrayList<>();
-	protected ArrayList<String> fontPresetTitles = new ArrayList<>();
+	/** Strings the Flutter screen uses, sent by resource name. */
+	private static final int[] STRINGS = {
+			R.string.PREF_SCREEN_OPTIONS, R.string.PREF_WIDTH, R.string.PREF_HEIGHT,
+			R.string.PREF_KEEP_ASPECT_RATIO, R.string.PREF_BACKGROUND, R.string.PREF_SCALE_RATIO,
+			R.string.PREF_ORIENTATION, R.string.pref_screen_gravity, R.string.pref_screen_scale_type,
+			R.string.PREF_FILTER, R.string.PREF_IMMEDIATE, R.string.pref_graphics_mode_title,
+			R.string.PREF_SHADER_FILTER, R.string.parallel_screen_redrawing, R.string.PREF_FORCE_FULLSCREEN,
+			R.string.PREF_SHOW_FPS, R.string.PREF_LIMIT_FPS, R.string.unlimited, R.string.PREF_FONT_OPTIONS,
+			R.string.pref_font_file, R.string.PREF_FONT_SMALL, R.string.PREF_FONT_MEDIUM, R.string.PREF_FONT_LARGE,
+			R.string.SIZE_PRESETS, R.string.PREF_FONT_SIZE_IN_SP, R.string.PREF_FONT_ANTI_ALIASING,
+			R.string.pref_input_devices_title, R.string.PREF_TOUCH_INPUT, R.string.PREF_LAYOUT,
+			R.string.pref_map_keys, R.string.PREF_VIRTUAL_KEYBOARD_OPTIONS, R.string.pref_edit_layout,
+			R.string.pref_button_shape_title, R.string.PREF_VK_FEEDBACK, R.string.PREF_VK_ALPHA,
+			R.string.PREF_VK_FORCE_OPACITY, R.string.PREF_VK_HIDE_DELAY, R.string.pref_vk_hide_hint,
+			R.string.PREF_UNIT_MS, R.string.PREF_VK_FORE, R.string.PREF_VK_BACK, R.string.PREF_VK_SEL_FORE,
+			R.string.PREF_VK_SEL_BACK, R.string.PREF_VK_OUTLINE, R.string.pref_other_options_title,
+			R.string.pref_disable_pause, R.string.PREF_FORCE_DISABLE_3D_LIGHTING, R.string.PREF_SYS_PROPS,
+			R.string.PREF_SYS_PROPS_HINT, R.string.pref_encoding_title, R.string.START_CMD,
+			R.string.CLEAR_DATA_CMD, R.string.RESET_SETTINGS_CMD, R.string.RESET_LAYOUT_CMD,
+			R.string.load_profile, R.string.save_profile, R.string.message_clear_data, R.string.saved,
+			R.string.not_saved_exists, R.string.preset_cannot_delete, R.string.edit,
+			R.string.delete_resolution_title, R.string.edit_resolution_title, R.string.save,
+			R.string.error, R.string.error_name, R.string.action_settings, R.string.set_as_default,
+			R.string.action_context_delete, R.string.identity_filter, R.string.font_system,
+	};
 
 	private File keylayoutFile;
 	private File dataDir;
 	private ProfileModel params;
-	private FragmentManager fragmentManager;
 	private boolean isProfile;
-	private Display display;
 	private File configDir;
 	private String defProfile;
-	private ArrayAdapter<ShaderInfo> spShaderAdapter;
 	private String workDir;
 	private boolean needShow;
-	private ActivityConfigBinding binding;
+	private final ArrayList<ShaderInfo> shaders = new ArrayList<>();
+	private final ArrayList<String> screenPresets = new ArrayList<>();
+	private final Set<String> customPresets = new HashSet<>();
+	private MethodChannel channel;
 
 	private final ActivityResultLauncher<Intent> filesLauncher =
 			registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-				if (result.getResultCode() != RESULT_OK) {
-					return;
-				}
-				initSoundBankSpinner();
-				spShaderAdapter = null;
-				if (binding.graphicalModeSelector.getSelectedItemPosition() == 1) {
-					initShaderSpinner();
-				}
+				// New shader or soundbank files: onResume reloads the lists
 			});
 
-	@SuppressLint({"StringFormatMatches", "StringFormatInvalid"})
 	@Override
 	public void onCreate(@Nullable Bundle savedInstanceState) {
+		// A FlutterFragment restored by super.onCreate looks its engine up as it re-attaches
+		if (savedInstanceState != null) {
+			FlutterEngines.get(this, FlutterEngines.CONFIG, "configMain");
+		}
 		super.onCreate(savedInstanceState);
 		Intent intent = getIntent();
 		String action = intent.getAction();
@@ -144,33 +156,13 @@ public class ConfigActivity extends BaseActivity implements View.OnClickListener
 			setResult(RESULT_OK, new Intent().setData(intent.getData()));
 			configDir = new File(Config.getProfilesDir(), path);
 			workDir = Config.getEmulatorDir();
-			setTitle(path);
 		} else {
-			setTitle(intent.getStringExtra(KEY_MIDLET_NAME));
 			File appDir = new File(path);
 			File convertedDir = appDir.getParentFile();
 			if (!appDir.isDirectory() || convertedDir == null
 					|| (workDir = convertedDir.getParent()) == null) {
 				needShow = false;
-				String storageName = "";
-				if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
-					StorageManager sm = (StorageManager) getSystemService(STORAGE_SERVICE);
-					if (sm != null) {
-						StorageVolume storageVolume = sm.getStorageVolume(appDir);
-						if (storageVolume != null) {
-							String desc = storageVolume.getDescription(this);
-							if (desc != null) {
-								storageName = "\"" + desc + "\" ";
-							}
-						}
-					}
-				}
-				new AlertDialog.Builder(this)
-						.setTitle(R.string.error)
-						.setMessage(getString(R.string.err_missing_app, storageName))
-						.setPositiveButton(R.string.exit, (d, w) -> finish())
-						.setCancelable(false)
-						.show();
+				alertMissingApp(appDir);
 				return;
 			}
 			dataDir = new File(workDir + Config.MIDLET_DATA_DIR + appDir.getName());
@@ -187,218 +179,43 @@ public class ConfigActivity extends BaseActivity implements View.OnClickListener
 			return;
 		}
 		loadKeyLayout();
-		binding = ActivityConfigBinding.inflate(getLayoutInflater());
-		View view = binding.getRoot();
-		setContentView(view);
-		getSupportActionBar().setDisplayHomeAsUpEnabled(true);
-		display = getWindowManager().getDefaultDisplay();
-		fragmentManager = getSupportFragmentManager();
 
-		fillScreenSizePresets(display.getWidth(), display.getHeight());
+		FrameLayout container = new FrameLayout(this);
+		container.setId(R.id.container);
+		setContentView(container);
+		// Flutter draws under the system bars itself
+		ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), null);
 
-		addFontSizePreset("128 x 128", 9, 13, 15);
-		addFontSizePreset("128 x 160", 13, 15, 20);
-		addFontSizePreset("176 x 220", 15, 18, 22);
-		addFontSizePreset("240 x 320", 18, 22, 26);
-		addFontSizePreset("360 x 640", 22, 26, 30);
-
-		binding.keepAspectRatioToggle.setOnCheckedChangeListener(this::onLockAspectChanged);
-		binding.showScreenSizePresets.setOnClickListener(this::showScreenPresets);
-		binding.swapScreenSides.setOnClickListener(this);
-		binding.addScreenSizeToPresets.setOnClickListener(v -> addResolutionToPresets());
-		binding.showFontSizePresets.setOnClickListener(this);
-		binding.selectScreenBackgroundColor.setOnClickListener(this);
-		binding.showKeyMappings.setOnClickListener(this);
-		binding.updateKeyboardNotPressedButtonBackgroundColor.setOnClickListener(this);
-		binding.updateKeyboardNotPressedButtonLabelColor.setOnClickListener(this);
-		binding.updateKeyboardPressedButtonBackgroundColor.setOnClickListener(this);
-		binding.updateKeyboardPressedButtonLabelColor.setOnClickListener(this);
-		binding.updateKeyboardOutlineColor.setOnClickListener(this);
-		binding.updateEncoding.setOnClickListener(this::showCharsetPicker);
-		binding.tuneSelectedShader.setOnClickListener(this::showShaderSettings);
-		binding.tuneKeyCodes.setOnClickListener(this::showKeyCodeSettings);
-		binding.editKeyboardLayout.setOnClickListener(this::showKeyboardLayoutEditor);
-		binding.buttonsLayoutSelector.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-			@Override
-			public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-				updateKeyCodesButtonVisibility();
-			}
-
-			@Override
-			public void onNothingSelected(AdapterView<?> parent) {
-			}
-		});
-		binding.scaleRatio.addTextChangedListener(new TextWatcher() {
-			@Override
-			public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-			}
-
-			@Override
-			public void onTextChanged(CharSequence s, int start, int before, int count) {
-				int length = s.length();
-				if (length > 4) {
-					if (start >= 4) {
-						binding.scaleRatio.getText().delete(4, length);
-					} else {
-						int st = start + count;
-						int end = st + (before == 0 ? count : before);
-						binding.scaleRatio.getText().delete(st, Math.min(end, length));
-					}
-				}
-			}
-
-			@Override
-			public void afterTextChanged(Editable s) {
-				if (s.length() == 0) return;
-				try {
-					int progress = Integer.parseInt(s.toString());
-					if (progress > 1000) {
-						s.replace(0, s.length(), "1000");
-					}
-				} catch (NumberFormatException e) {
-					s.clear();
-				}
-			}
-		});
-		binding.graphicalModeSelector.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-			@Override
-			public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-				switch (position) {
-					case 0:
-					case 3:
-						binding.parallelScreenRedrawingToggle.setVisibility(View.VISIBLE);
-						binding.shaderRoot.setVisibility(View.GONE);
-						break;
-					case 1:
-						binding.parallelScreenRedrawingToggle.setVisibility(View.GONE);
-						initShaderSpinner();
-						break;
-					case 2:
-						binding.parallelScreenRedrawingToggle.setVisibility(View.GONE);
-						binding.shaderRoot.setVisibility(View.GONE);
-				}
-			}
-
-			@Override
-			public void onNothingSelected(AdapterView<?> parent) {
-			}
-		});
-		binding.showVirtualKeyboardToggle.setOnClickListener((b) -> {
-			View.OnLayoutChangeListener onLayoutChangeListener = new View.OnLayoutChangeListener() {
-				@Override
-				public void onLayoutChange(View v, int left, int top, int right, int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
-					View focus = binding.wholeConfigRoot.findFocus();
-					if (focus != null) focus.clearFocus();
-					v.scrollTo(0, binding.inputConfigRoot.getTop());
-					v.removeOnLayoutChangeListener(this);
-				}
-			};
-			binding.wholeConfigRoot.addOnLayoutChangeListener(onLayoutChangeListener);
-			binding.virtualKeyboardConfigGroup.setVisibility(binding.showVirtualKeyboardToggle.isChecked() ? View.VISIBLE : View.GONE);
-		});
-		binding.screenBackgroundHexColor.addTextChangedListener(
-				new ColorTextWatcher(binding.screenBackgroundHexColor));
-		binding.keyboardNotPressedButtonLabelColorHex.addTextChangedListener(
-				new ColorTextWatcher(binding.keyboardNotPressedButtonLabelColorHex));
-		binding.keyboardNotPressedButtonBackgroundColorHex.addTextChangedListener(
-				new ColorTextWatcher(binding.keyboardNotPressedButtonBackgroundColorHex));
-		binding.keyboardPressedButtonLabelColorHex.addTextChangedListener(
-				new ColorTextWatcher(binding.keyboardPressedButtonLabelColorHex));
-		binding.keyboardPressedButtonBackgroundColorHex.addTextChangedListener(
-				new ColorTextWatcher(binding.keyboardPressedButtonBackgroundColorHex));
-		binding.keyboardOutlineColorHex.addTextChangedListener(
-				new ColorTextWatcher(binding.keyboardOutlineColorHex));
-        initSoundBankSpinner();
-        binding.browseShaders.setOnClickListener(v ->
-				browseFiles(ConfigFilesActivity.FileType.SHADERS));
-        binding.browseSoundbanks.setOnClickListener(v ->
-				browseFiles(ConfigFilesActivity.FileType.SOUNDBANKS));
-    }
-
-	private void browseFiles(ConfigFilesActivity.FileType type) {
-		Intent intent = new Intent(this, ConfigFilesActivity.class)
-				.putExtra(ConfigFilesActivity.EXTRA_TYPE, type);
-		try {
-			filesLauncher.launch(intent);
-		} catch (Exception e) {
-			Toast.makeText(this, R.string.error_no_picker, Toast.LENGTH_SHORT).show();
-			Log.e(TAG, "Can't open files browser", e);
+		FlutterEngine engine = FlutterEngines.get(this, FlutterEngines.CONFIG, "configMain");
+		channel = new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), CHANNEL);
+		channel.setMethodCallHandler(this);
+		if (getSupportFragmentManager().findFragmentByTag(TAG_FLUTTER) == null) {
+			FlutterFragment fragment = FlutterFragment.withCachedEngine(FlutterEngines.CONFIG)
+					.renderMode(RenderMode.surface)
+					.shouldAutomaticallyHandleOnBackPressed(true)
+					.build();
+			getSupportFragmentManager().beginTransaction().add(container.getId(), fragment, TAG_FLUTTER).commit();
 		}
 	}
 
-	private void initSoundBankSpinner() {
-		File dir = new File(workDir + Config.SOUNDBANKS_DIR);
-		if (!dir.exists()) {
-			//noinspection ResultOfMethodCallIgnored
-			dir.mkdirs();
-		}
-		ArrayAdapter<String> spSoundBankAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item);
-		spSoundBankAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-		binding.soundbankSelector.setAdapter(spSoundBankAdapter);
-		spSoundBankAdapter.add(getString(R.string.default_label, "Android"));
-		String[] files = dir.list((d, n) -> new File(d, n).isFile());
-		if (files != null) {
-			Arrays.sort(files, (o1, o2) -> {
-				int res = o1.toLowerCase().compareTo(o2.toLowerCase());
-				if (res != 0) {
-					return res;
+	private void alertMissingApp(File appDir) {
+		String storageName = "";
+		StorageManager sm = (StorageManager) getSystemService(STORAGE_SERVICE);
+		if (sm != null) {
+			StorageVolume storageVolume = sm.getStorageVolume(appDir);
+			if (storageVolume != null) {
+				String desc = storageVolume.getDescription(this);
+				if (desc != null) {
+					storageName = "\"" + desc + "\" ";
 				}
-				return o1.compareTo(o2);
-			});
-			spSoundBankAdapter.addAll(files);
-		}
-		spSoundBankAdapter.notifyDataSetChanged();
-		updateSoundBankSelection();
-	}
-
-	@SuppressWarnings("unchecked")
-	private void updateSoundBankSelection() {
-		ArrayAdapter<String> adapter = (ArrayAdapter<String>) binding.soundbankSelector.getAdapter();
-		int position = adapter == null ? -1 : adapter.getPosition(params.soundBank);
-		binding.soundbankSelector.setSelection(Math.max(position, 0));
-	}
-
-	private void onLockAspectChanged(CompoundButton cb, boolean isChecked) {
-		if (isChecked) {
-			float w;
-			try {
-				w = Integer.parseInt(binding.screenWidth.getText().toString());
-			} catch (Exception ignored) {
-				w = 0;
-			}
-			if (w <= 0) {
-				cb.setChecked(false);
-				return;
-			}
-			float h;
-			try {
-				h = Integer.parseInt(binding.screenHeight.getText().toString());
-			} catch (Exception ignored) {
-				h = 0;
-			}
-			if (h <= 0) {
-				cb.setChecked(false);
-				return;
-			}
-			float finalW = w;
-			float finalH = h;
-			binding.screenWidth.setOnFocusChangeListener(new ResolutionAutoFill(
-					binding.screenWidth, binding.screenHeight, finalH / finalW));
-			binding.screenHeight.setOnFocusChangeListener(new ResolutionAutoFill(
-					binding.screenHeight, binding.screenWidth, finalW / finalH));
-
-		} else {
-			View.OnFocusChangeListener listener = binding.screenWidth.getOnFocusChangeListener();
-			if (listener != null) {
-				listener.onFocusChange(binding.screenWidth, false);
-				binding.screenWidth.setOnFocusChangeListener(null);
-			}
-			listener = binding.screenHeight.getOnFocusChangeListener();
-			if (listener != null) {
-				listener.onFocusChange(binding.screenHeight, false);
-				binding.screenHeight.setOnFocusChangeListener(null);
 			}
 		}
+		new AlertDialog.Builder(this)
+				.setTitle(R.string.error)
+				.setMessage(getString(R.string.err_missing_app, storageName))
+				.setPositiveButton(R.string.exit, (d, w) -> finish())
+				.setCancelable(false)
+				.show();
 	}
 
 	void loadConfig() {
@@ -412,169 +229,16 @@ public class ConfigActivity extends BaseActivity implements View.OnClickListener
 		}
 	}
 
-	private void showShaderSettings(View v) {
-		ShaderInfo shader = (ShaderInfo) binding.shaderSelector.getSelectedItem();
-		params.shader = shader;
-		ShaderTuneDialog.newInstance(shader).show(getSupportFragmentManager(), "ShaderTuning");
-	}
-
-	private void showKeyCodeSettings(View v) {
-		Intent i = new Intent(getIntent().getAction(), Uri.parse(configDir.getPath()),
-				this, KeyCodesActivity.class);
-		startActivity(i);
-	}
-
-	private void showKeyboardLayoutEditor(View v) {
-		Intent i = new Intent(getIntent().getAction(), Uri.parse(configDir.getPath()),
-				this, KeyboardLayoutActivity.class);
-		startActivity(i);
-	}
-
-	private void updateKeyCodesButtonVisibility() {
-		int visible = binding.buttonsLayoutSelector.getSelectedItemPosition() == KeyMapper.CUSTOM_LAYOUT
-				? View.VISIBLE : View.GONE;
-		binding.tuneKeyCodes.setVisibility(visible);
-	}
-
-	/** Lists .ttf/.otf files in the fonts dir (bold variants are picked up automatically). */
-	private void initFontSpinner(String selected) {
-		File dir = new File(workDir + Config.FONTS_DIR);
-		if (!dir.exists()) {
-			//noinspection ResultOfMethodCallIgnored
-			dir.mkdirs();
-		}
-		ArrayList<String> names = new ArrayList<>();
-		File[] files = dir.listFiles(f -> {
-			String n = f.getName().toLowerCase(Locale.ROOT);
-			return f.isFile() && (n.endsWith(".ttf") || n.endsWith(".otf"))
-					&& !n.matches(".*[-_]?bold\\.(ttf|otf)");
-		});
-		if (files != null) {
-			for (File f : files) names.add(f.getName());
-		}
-		java.util.Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
-		if (selected != null && !names.contains(selected)) {
-			names.add(0, selected); // keep the saved choice even if the file is missing
-		}
-		names.add(0, getString(R.string.font_system));
-		ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
-		adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-		binding.fontSelector.setAdapter(adapter);
-		int pos = selected == null ? 0 : names.indexOf(selected);
-		binding.fontSelector.setSelection(Math.max(pos, 0));
-	}
-
-	private void initShaderSpinner() {
-		if (spShaderAdapter != null) {
-			binding.shaderRoot.setVisibility(View.VISIBLE);
-			return;
-		}
-		File dir = new File(workDir + Config.SHADERS_DIR);
-		if (!dir.exists()) {
-			//noinspection ResultOfMethodCallIgnored
-			dir.mkdirs();
-		}
-		ArrayList<ShaderInfo> list = new ArrayList<>();
-		spShaderAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, list);
-		spShaderAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-		binding.shaderSelector.setAdapter(spShaderAdapter);
-		File[] files = dir.listFiles((f) -> f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".ini"));
-		if (files != null) {
-			for (File file : files) {
-				String text = FileUtils.getText(file.getAbsolutePath());
-				String[] split = text.split("[\\n\\r]+");
-				ShaderInfo info = null;
-				for (String line : split) {
-					if (line.startsWith("[")) {
-						if (info != null && info.fragment != null && info.vertex != null) {
-							list.add(info);
-						}
-						info = new ShaderInfo(line.replaceAll("[\\[\\]]", ""), "unknown");
-					} else if (info != null) {
-						try {
-							info.set(line);
-						} catch (Exception e) {
-							Log.e(TAG, "initShaderSpinner: ", e);
-						}
-					}
-				}
-				if (info != null && info.fragment != null && info.vertex != null) {
-					list.add(info);
-				}
-			}
-			Collections.sort(list);
-		}
-		list.add(0, new ShaderInfo(getString(R.string.identity_filter), "woesss"));
-		spShaderAdapter.notifyDataSetChanged();
-		ShaderInfo selected = params.shader;
-		if (selected != null) {
-			int position = list.indexOf(selected);
-			if (position > 0) {
-				list.get(position).values = selected.values;
-				binding.shaderSelector.setSelection(position);
-			}
-		}
-		binding.shaderRoot.setVisibility(View.VISIBLE);
-		binding.shaderSelector.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-			@Override
-			public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-				ShaderInfo item = (ShaderInfo) parent.getItemAtPosition(position);
-				ShaderInfo.Setting[] settings = item.settings;
-				float[] values = item.values;
-				if (values == null) {
-					for (int i = 0; i < 4; i++) {
-						if (settings[i] != null) {
-							if (values == null) {
-								values = new float[4];
-							}
-							values[i] = settings[i].def;
-						}
-					}
-				}
-				if (values == null) {
-					binding.tuneSelectedShader.setVisibility(View.GONE);
-				} else {
-					item.values = values;
-					binding.tuneSelectedShader.setVisibility(View.VISIBLE);
-				}
-			}
-
-			@Override
-			public void onNothingSelected(AdapterView<?> parent) {
-			}
-		});
-	}
-
-	private void showCharsetPicker(View v) {
-		String[] charsets = Charset.availableCharsets().keySet().toArray(new String[0]);
-		new AlertDialog.Builder(this).setItems(charsets, (d, w) -> {
-			String text = binding.systemProperties.getText().toString();
-			String key = "microedition.encoding:";
-			int idx = text.lastIndexOf(key);
-			if (idx != -1) {
-				int nl = text.indexOf('\n', idx);
-				text = text.substring(0, idx + key.length()) + " " + charsets[w] + (nl == -1 ? "\n" : text.substring(nl));
-				binding.systemProperties.setText(text);
-				return;
-			}
-
-			if (!text.endsWith("\n")) {
-                binding.systemProperties.append("\n");
-			}
-            binding.systemProperties.append(key);
-            binding.systemProperties.append(" ");
-            binding.systemProperties.append(charsets[w]);
-            binding.systemProperties.append("\n");
-		}).setTitle(R.string.pref_encoding_title).show();
+	/** Kept for LoadProfileDialog: reload the file and refresh the screen. */
+	public void loadParams(boolean reloadFromFile) {
+		if (reloadFromFile) loadConfig();
+		if (channel != null) channel.invokeMethod("reload", null);
 	}
 
 	private void loadKeyLayout() {
 		File file = new File(configDir, Config.MIDLET_KEY_LAYOUT_FILE);
 		keylayoutFile = file;
-		if (isProfile || file.exists()) {
-			return;
-		}
-		if (defProfile == null) {
+		if (isProfile || file.exists() || defProfile == null) {
 			return;
 		}
 		File defaultKeyLayoutFile = new File(Config.getProfilesDir() + defProfile, Config.MIDLET_KEY_LAYOUT_FILE);
@@ -584,7 +248,7 @@ public class ConfigActivity extends BaseActivity implements View.OnClickListener
 		try {
 			FileUtils.copyFileUsingChannel(defaultKeyLayoutFile, file);
 		} catch (IOException e) {
-			e.printStackTrace();
+			Log.e(TAG, "loadKeyLayout", e);
 		}
 	}
 
@@ -599,31 +263,397 @@ public class ConfigActivity extends BaseActivity implements View.OnClickListener
 	@Override
 	protected void onResume() {
 		super.onResume();
-		if (needShow) {
-			loadParams(true);
+		if (needShow && channel != null) {
+			// Key mapper, layout editor and file browser write to the config dir: start from the file
+			loadConfig();
+			channel.invokeMethod("reload", null);
 		}
 	}
 
 	@Override
-	public void onConfigurationChanged(@NonNull Configuration newConfig) {
-		super.onConfigurationChanged(newConfig);
-		fillScreenSizePresets(display.getWidth(), display.getHeight());
+	protected void onDestroy() {
+		if (channel != null) {
+			channel.setMethodCallHandler(null);
+			channel = null;
+		}
+		if (isFinishing()) {
+			FlutterEngines.destroy(FlutterEngines.CONFIG);
+		}
+		super.onDestroy();
 	}
 
-	private void fillScreenSizePresets(int w, int h) {
-		ArrayList<String> screenPresets = this.screenPresets;
+	private void saveParams() {
+		try {
+			if (params.systemProperties != null) {
+				params.systemProperties = getSystemProperties(params.systemProperties);
+			}
+			ProfilesManager.saveConfig(params);
+		} catch (Throwable t) {
+			Log.e(TAG, "saveParams", t);
+		}
+	}
+
+	// ---- Channel -------------------------------------------------------------------------
+
+	@Override
+	public void onMethodCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
+		switch (call.method) {
+			case "init" -> result.success(init());
+			case "set" -> {
+				String key = call.argument("key");
+				setField(key, call.argument("value"));
+				result.success(null);
+			}
+			case "setShader" -> {
+				Integer index = call.argument("index");
+				if (index == null || index <= 0 || index >= shaders.size()) {
+					params.shader = null;
+				} else {
+					ShaderInfo shader = shaders.get(index);
+					if (shader.values == null) shader.values = defaultValues(shader);
+					params.shader = shader;
+				}
+				result.success(shaderValues());
+			}
+			case "setShaderValues" -> {
+				List<Double> values = call.argument("values");
+				if (params.shader != null && values != null) {
+					float[] v = new float[values.size()];
+					for (int i = 0; i < v.length; i++) v[i] = values.get(i).floatValue();
+					params.shader.values = v;
+				}
+				result.success(null);
+			}
+			case "start" -> {
+				result.success(null);
+				saveParams();
+				startMIDlet();
+			}
+			case "clearData" -> {
+				if (dataDir != null) FileUtils.clearDirectory(dataDir);
+				result.success(null);
+			}
+			case "resetSettings" -> {
+				params = new ProfileModel(configDir);
+				saveParams();
+				result.success(init());
+			}
+			case "resetLayout" -> {
+				//noinspection ResultOfMethodCallIgnored
+				keylayoutFile.delete();
+				loadKeyLayout();
+				result.success(null);
+			}
+			case "profiles" -> result.success(profiles());
+			case "loadProfile" -> {
+				try {
+					saveParams();
+					ProfilesManager.load(new Profile(call.argument("name")), keylayoutFile.getParent(),
+							Boolean.TRUE.equals(call.argument("config")),
+							Boolean.TRUE.equals(call.argument("keyboard")));
+					loadConfig();
+					result.success(init());
+				} catch (Exception e) {
+					Log.e(TAG, "loadProfile", e);
+					result.success(null);
+				}
+			}
+			case "saveProfile" -> result.success(saveProfile(call));
+			case "presetAdd" -> result.success(presetAdd(call.argument("preset")));
+			case "presetEdit" -> result.success(presetEdit(call.argument("old"), call.argument("preset")));
+			case "presetDelete" -> {
+				presetDelete(call.argument("preset"));
+				result.success(presets());
+			}
+			case "charsets" -> result.success(new ArrayList<>(Charset.availableCharsets().keySet()));
+			case "open" -> {
+				open(call.argument("screen"));
+				result.success(null);
+			}
+			case "close" -> {
+				finish();
+				result.success(null);
+			}
+			default -> result.notImplemented();
+		}
+	}
+
+	private Map<String, Object> init() {
+		Map<String, Object> r = new HashMap<>();
+		r.put("title", isProfile ? getIntent().getDataString() : getIntent().getStringExtra(KEY_MIDLET_NAME));
+		r.put("isProfile", isProfile);
+		SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(this);
+		r.put("pitchBlack", sp.getBoolean(PREF_BLACK_BACKGROUND, false));
+
+		Map<String, String> strings = new HashMap<>();
+		for (int id : STRINGS) {
+			strings.put(getResources().getResourceEntryName(id), getString(id));
+		}
+		strings.put("ok", getString(android.R.string.ok));
+		strings.put("cancel", getString(android.R.string.cancel));
+		strings.put("soundbank_default", getString(R.string.default_label, "Android"));
+		r.put("strings", strings);
+
+		Map<String, Object> arrays = new HashMap<>();
+		arrays.put("orientation", array(R.array.PREF_ORIENTATION_ENTRIES));
+		arrays.put("gravity", array(R.array.pref_screen_gravity_entries));
+		arrays.put("scaleType", array(R.array.pref_scale_type_entries));
+		arrays.put("graphicsMode", array(R.array.pref_graphics_mode_entries));
+		arrays.put("layout", array(R.array.PREF_LAYOUT_ENTRIES));
+		arrays.put("buttonShape", array(R.array.pref_button_shape_entries));
+		r.put("arrays", arrays);
+
+		r.put("model", model());
+		r.put("fonts", listFiles(Config.FONTS_DIR, n -> (n.endsWith(".ttf") || n.endsWith(".otf"))
+				&& !n.matches(".*[-_]?bold\\.(ttf|otf)")));
+		r.put("soundbanks", listFiles(Config.SOUNDBANKS_DIR, n -> true));
+		loadShaders();
+		List<Map<String, Object>> shaderList = new ArrayList<>();
+		for (ShaderInfo s : shaders) {
+			Map<String, Object> m = new HashMap<>();
+			m.put("name", s.toString());
+			List<Map<String, Object>> settings = new ArrayList<>();
+			for (ShaderInfo.Setting st : s.settings) {
+				if (st == null) {
+					settings.add(null);
+					continue;
+				}
+				Map<String, Object> sm = new HashMap<>();
+				sm.put("name", st.name);
+				sm.put("def", (double) st.def);
+				sm.put("min", (double) st.min);
+				sm.put("max", (double) st.max);
+				sm.put("step", (double) st.step);
+				settings.add(sm);
+			}
+			m.put("settings", settings);
+			shaderList.add(m);
+		}
+		r.put("shaders", shaderList);
+		int shaderIndex = params.shader == null ? 0 : Math.max(shaders.indexOf(params.shader), 0);
+		if (shaderIndex > 0) {
+			shaders.get(shaderIndex).values = params.shader.values;
+			params.shader = shaders.get(shaderIndex);
+		}
+		r.put("shaderIndex", shaderIndex);
+		r.put("shaderValues", shaderValues());
+		r.put("presets", presets());
+		r.put("fontPresets", Arrays.asList(
+				fontPreset("128 x 128", 9, 13, 15),
+				fontPreset("128 x 160", 13, 15, 20),
+				fontPreset("176 x 220", 15, 18, 22),
+				fontPreset("240 x 320", 18, 22, 26),
+				fontPreset("360 x 640", 22, 26, 30)));
+		return r;
+	}
+
+	private List<String> array(int id) {
+		return Arrays.asList(getResources().getStringArray(id));
+	}
+
+	private static Map<String, Object> fontPreset(String title, int small, int medium, int large) {
+		Map<String, Object> m = new HashMap<>();
+		m.put("title", title);
+		m.put("sizes", Arrays.asList(small, medium, large));
+		return m;
+	}
+
+	/** Plain int / boolean / String fields of the config, by their JSON name. */
+	private Map<String, Object> model() {
+		Map<String, Object> m = new HashMap<>();
+		for (Field f : ProfileModel.class.getDeclaredFields()) {
+			String key = editableKey(f);
+			if (key == null) continue;
+			try {
+				m.put(key, f.get(params));
+			} catch (IllegalAccessException e) {
+				Log.e(TAG, "model: " + key, e);
+			}
+		}
+		if (m.get("SystemProperties") == null) {
+			m.put("SystemProperties", ContextHolder.getAssetAsString("defaults/system.props"));
+		}
+		return m;
+	}
+
+	@Nullable
+	private static String editableKey(Field f) {
+		if (Modifier.isStatic(f.getModifiers()) || Modifier.isTransient(f.getModifiers())) return null;
+		SerializedName name = f.getAnnotation(SerializedName.class);
+		if (name == null || SPECIAL_FIELDS.contains(name.value())) return null;
+		Class<?> t = f.getType();
+		if (t != int.class && t != boolean.class && t != String.class) return null;
+		return name.value();
+	}
+
+	private void setField(String key, Object value) {
+		if (key == null) return;
+		for (Field f : ProfileModel.class.getDeclaredFields()) {
+			if (!key.equals(editableKey(f))) continue;
+			try {
+				Class<?> t = f.getType();
+				if (t == int.class && value instanceof Number n) f.setInt(params, n.intValue());
+				else if (t == boolean.class && value instanceof Boolean b) f.setBoolean(params, b);
+				else if (t == String.class && (value == null || value instanceof String)) f.set(params, value);
+			} catch (IllegalAccessException e) {
+				Log.e(TAG, "setField: " + key, e);
+			}
+			return;
+		}
+	}
+
+	private interface NameFilter {
+		boolean accept(String lowerCaseName);
+	}
+
+	private List<String> listFiles(String subDir, NameFilter filter) {
+		File dir = new File(workDir + subDir);
+		if (!dir.exists()) {
+			//noinspection ResultOfMethodCallIgnored
+			dir.mkdirs();
+		}
+		ArrayList<String> names = new ArrayList<>();
+		File[] files = dir.listFiles(f -> f.isFile() && filter.accept(f.getName().toLowerCase(Locale.ROOT)));
+		if (files != null) {
+			for (File f : files) names.add(f.getName());
+		}
+		Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+		return names;
+	}
+
+	private void loadShaders() {
+		shaders.clear();
+		File dir = new File(workDir + Config.SHADERS_DIR);
+		if (!dir.exists()) {
+			//noinspection ResultOfMethodCallIgnored
+			dir.mkdirs();
+		}
+		File[] files = dir.listFiles(f -> f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".ini"));
+		if (files != null) {
+			for (File file : files) {
+				String text = FileUtils.getText(file.getAbsolutePath());
+				ShaderInfo info = null;
+				for (String line : text.split("[\\n\\r]+")) {
+					if (line.startsWith("[")) {
+						if (info != null && info.fragment != null && info.vertex != null) shaders.add(info);
+						info = new ShaderInfo(line.replaceAll("[\\[\\]]", ""), "unknown");
+					} else if (info != null) {
+						try {
+							info.set(line);
+						} catch (Exception e) {
+							Log.e(TAG, "loadShaders: ", e);
+						}
+					}
+				}
+				if (info != null && info.fragment != null && info.vertex != null) shaders.add(info);
+			}
+			Collections.sort(shaders);
+		}
+		shaders.add(0, new ShaderInfo(getString(R.string.identity_filter), "woesss"));
+	}
+
+	@Nullable
+	private static float[] defaultValues(ShaderInfo shader) {
+		float[] values = null;
+		for (int i = 0; i < 4; i++) {
+			if (shader.settings[i] != null) {
+				if (values == null) values = new float[4];
+				values[i] = shader.settings[i].def;
+			}
+		}
+		return values;
+	}
+
+	@Nullable
+	private List<Double> shaderValues() {
+		if (params.shader == null || params.shader.values == null) return null;
+		List<Double> list = new ArrayList<>();
+		for (float v : params.shader.values) list.add((double) v);
+		return list;
+	}
+
+	private List<Map<String, Object>> profiles() {
+		ArrayList<Profile> list = ProfilesManager.getProfiles();
+		Collections.sort(list);
+		List<Map<String, Object>> r = new ArrayList<>();
+		for (Profile p : list) {
+			Map<String, Object> m = new HashMap<>();
+			m.put("name", p.getName());
+			m.put("hasConfig", p.hasConfig() || p.hasOldConfig());
+			m.put("hasKeyboard", p.hasKeyLayout());
+			m.put("isDefault", p.getName().equals(defProfile));
+			r.add(m);
+		}
+		return r;
+	}
+
+	/** "ok", "exists" (not saved, ask before overwrite) or "error". */
+	private String saveProfile(MethodCall call) {
+		String name = call.argument("name");
+		name = name == null ? "" : name.trim().replaceAll("[/\\\\:*?\"<>|]", "");
+		if (name.isEmpty()) return "error";
+		File config = new File(Config.getProfilesDir(), name + Config.MIDLET_CONFIG_FILE);
+		if (config.exists() && !Boolean.TRUE.equals(call.argument("overwrite"))) return "exists";
+		try {
+			saveParams();
+			ProfilesManager.save(new Profile(name), keylayoutFile.getParent(),
+					Boolean.TRUE.equals(call.argument("config")), Boolean.TRUE.equals(call.argument("keyboard")));
+			if (Boolean.TRUE.equals(call.argument("setDefault"))) {
+				PreferenceManager.getDefaultSharedPreferences(this).edit().putString(PREF_DEFAULT_PROFILE, name).apply();
+				defProfile = name;
+			}
+			return "ok";
+		} catch (IOException e) {
+			Log.e(TAG, "saveProfile", e);
+			return "error";
+		}
+	}
+
+	private void open(String screen) {
+		if (screen == null) return;
+		Uri dir = Uri.parse(configDir.getPath());
+		String action = getIntent().getAction();
+		switch (screen) {
+			case "keyMapper" -> startActivity(new Intent(action, dir, this, KeyMapperActivity.class));
+			case "keyCodes" -> {
+				saveParams(); // KeyCodesActivity reads the layout type from the file
+				startActivity(new Intent(action, dir, this, KeyCodesActivity.class));
+			}
+			case "keyboardLayout" -> {
+				saveParams();
+				startActivity(new Intent(action, dir, this, KeyboardLayoutActivity.class));
+			}
+			case "shaders", "soundbanks" -> {
+				Intent intent = new Intent(this, ConfigFilesActivity.class).putExtra(ConfigFilesActivity.EXTRA_TYPE,
+						"shaders".equals(screen) ? ConfigFilesActivity.FileType.SHADERS
+								: ConfigFilesActivity.FileType.SOUNDBANKS);
+				try {
+					filesLauncher.launch(intent);
+				} catch (Exception e) {
+					Toast.makeText(this, R.string.error_no_picker, Toast.LENGTH_SHORT).show();
+				}
+			}
+		}
+	}
+
+	// ---- Resolution presets ----------------------------------------------------------------
+
+	private Map<String, Object> presets() {
+		fillScreenSizePresets();
+		Map<String, Object> m = new HashMap<>();
+		m.put("all", new ArrayList<>(screenPresets));
+		m.put("custom", new ArrayList<>(customPresets));
+		return m;
+	}
+
+	private void fillScreenSizePresets() {
+		DisplayMetrics dm = getResources().getDisplayMetrics();
+		int w = dm.widthPixels;
+		int h = dm.heightPixels;
 		screenPresets.clear();
 		customPresets.clear();
-
-		screenPresets.add("128 x 128");
-		screenPresets.add("128 x 160");
-		screenPresets.add("132 x 176");
-		screenPresets.add("176 x 220");
-		screenPresets.add("240 x 320");
-		screenPresets.add("352 x 416");
-		screenPresets.add("640 x 360");
-		screenPresets.add("800 x 480");
-
+		Collections.addAll(screenPresets, "128 x 128", "128 x 160", "132 x 176", "176 x 220",
+				"240 x 320", "352 x 416", "640 x 360", "800 x 480");
 		if (w > h) {
 			screenPresets.add(h * 3 / 4 + RESOLUTION_TEMPLATE + h);
 			screenPresets.add(h * 4 / 3 + RESOLUTION_TEMPLATE + h);
@@ -631,230 +661,92 @@ public class ConfigActivity extends BaseActivity implements View.OnClickListener
 			screenPresets.add(w + RESOLUTION_TEMPLATE + w * 4 / 3);
 			screenPresets.add(w + RESOLUTION_TEMPLATE + w * 3 / 4);
 		}
-
 		screenPresets.add(w + RESOLUTION_TEMPLATE + h);
-		Set<String> preset = PreferenceManager.getDefaultSharedPreferences(this)
-				.getStringSet("ResolutionsPreset", null);
-		if (preset != null) {
-			screenPresets.addAll(preset);
-			customPresets.addAll(preset);
+		Set<String> saved = PreferenceManager.getDefaultSharedPreferences(this).getStringSet(PREF_RESOLUTIONS, null);
+		if (saved != null) {
+			screenPresets.addAll(saved);
+			customPresets.addAll(saved);
 		}
-		sortPresets();
+		Collections.sort(screenPresets, (o1, o2) -> {
+			int[] a = parsePreset(o1);
+			int[] b = parsePreset(o2);
+			if (a == null || b == null) return a == null ? (b == null ? 0 : -1) : 1;
+			return a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[1], b[1]);
+		});
 		String prev = null;
-		for (Iterator<String> iterator = screenPresets.iterator(); iterator.hasNext(); ) {
-			String next = iterator.next();
-			if (next.equals(prev)) iterator.remove();
+		for (Iterator<String> it = screenPresets.iterator(); it.hasNext(); ) {
+			String next = it.next();
+			if (next.equals(prev)) it.remove();
 			else prev = next;
 		}
 	}
 
-	private void sortPresets() {
-		Collections.sort(screenPresets, (o1, o2) -> {
-			int sep1 = o1.indexOf(RESOLUTION_TEMPLATE);
-			int sep2 = o2.indexOf(RESOLUTION_TEMPLATE);
-			if (sep1 == -1) {
-				if (sep2 != -1) return -1;
-				else return 0;
-			} else if (sep2 == -1) return 1;
-			int r = Integer.valueOf(o1.substring(0, sep1)).compareTo(Integer.decode(o2.substring(0, sep2)));
-			if (r != 0) return r;
-			return Integer.valueOf(o1.substring(sep1 + 3)).compareTo(Integer.decode(o2.substring(sep2 + 3)));
-		});
-	}
-
-	private void addFontSizePreset(String title, int small, int medium, int large) {
-		fontPresetValues.add(new int[]{small, medium, large});
-		fontPresetTitles.add(title);
-	}
-
-	private int parseInt(String s) {
-		return parseInt(s, 10);
-	}
-
-	private int parseInt(String s, int radix) {
-		int result;
+	@Nullable
+	private static int[] parsePreset(String s) {
+		int sep = s.indexOf(RESOLUTION_TEMPLATE);
+		if (sep == -1) return null;
 		try {
-			result = Integer.parseInt(s, radix);
+			return new int[]{Integer.parseInt(s.substring(0, sep).trim()),
+					Integer.parseInt(s.substring(sep + RESOLUTION_TEMPLATE.length()).trim())};
 		} catch (NumberFormatException e) {
-			result = 0;
-		}
-		return result;
-	}
-
-	@SuppressLint("SetTextI18n")
-	public void loadParams(boolean reloadFromFile) {
-		if (reloadFromFile) {
-			loadConfig();
-		}
-		int screenWidth = params.screenWidth;
-		if (screenWidth != 0) {
-			binding.screenWidth.setText(Integer.toString(screenWidth));
-		}
-		int screenHeight = params.screenHeight;
-		if (screenHeight != 0) {
-			binding.screenHeight.setText(Integer.toString(screenHeight));
-		}
-		binding.screenBackgroundHexColor.setText(String.format("%06X", params.screenBackgroundColor));
-		binding.scaleRatio.setText(Integer.toString(params.screenScaleRatio));
-		binding.screenOrientationSelector.setSelection(params.orientation);
-		binding.scaleTypeSelector.setSelection(params.screenScaleType);
-		binding.screenGravitySelector.setSelection(params.screenGravity);
-		binding.filteringToggle.setChecked(params.screenFilter);
-		binding.immediateProcessingToggle.setChecked(params.immediateMode);
-		binding.parallelScreenRedrawingToggle.setChecked(params.parallelRedrawScreen);
-		binding.forceFullscreenToggle.setChecked(params.forceFullscreen);
-		binding.graphicalModeSelector.setSelection(params.graphicsMode);
-		binding.showFpsToggle.setChecked(params.showFps);
-		binding.forceDisableLightingToggle.setChecked(params.m3gForceDisableLighting);
-		binding.shaderSelector.setSelection(0);
-		if (spShaderAdapter != null) {
-			ShaderInfo shader = params.shader;
-			int position = shader == null ? -1 : spShaderAdapter.getPosition(shader);
-			if (position > 0) {
-				spShaderAdapter.getItem(position).values = shader.values;
-				binding.shaderSelector.setSelection(position);
-			}
-		}
-
-		binding.fontSizeSmall.setText(Integer.toString(params.fontSizeSmall));
-		binding.fontSizeMedium.setText(Integer.toString(params.fontSizeMedium));
-		binding.fontSizeLarge.setText(Integer.toString(params.fontSizeLarge));
-		binding.showFontSizesInScaledPixelsToggle.setChecked(params.fontApplyDimensions);
-		binding.enableAntiAliasingToggle.setChecked(params.fontAA);
-		initFontSpinner(params.fontFile);
-		boolean showVk = params.showKeyboard;
-		binding.showVirtualKeyboardToggle.setChecked(showVk);
-		binding.virtualKeyboardConfigGroup.setVisibility(showVk ? View.VISIBLE : View.GONE);
-		binding.enableHapticFeedbackToggle.setChecked(params.vkFeedback);
-		binding.forceOpacityForOffscreenKeysToggle.setChecked(params.vkForceOpacity);
-		binding.enableTouchInputToggle.setChecked(params.touchInput);
-		int fpsLimit = params.fpsLimit;
-		binding.fpsLimit.setText(fpsLimit > 0 ? Integer.toString(fpsLimit) : "");
-
-		binding.buttonsLayoutSelector.setSelection(params.keyCodesLayout);
-		updateKeyCodesButtonVisibility();
-		binding.buttonShapeSelector.setSelection(params.vkButtonShape);
-		binding.changeOpacitySeekbar.setProgress(params.vkAlpha);
-		int vkHideDelay = params.vkHideDelay;
-		binding.virtualKeyboardHideDelay.setText(vkHideDelay > 0 ? Integer.toString(vkHideDelay) : "");
-
-		binding.keyboardNotPressedButtonBackgroundColorHex.setText(String.format("%06X", params.vkBgColor));
-		binding.keyboardNotPressedButtonLabelColorHex.setText(String.format("%06X", params.vkFgColor));
-		binding.keyboardPressedButtonBackgroundColorHex.setText(String.format("%06X", params.vkBgColorSelected));
-		binding.keyboardPressedButtonLabelColorHex.setText(String.format("%06X", params.vkFgColorSelected));
-		binding.keyboardOutlineColorHex.setText(String.format("%06X", params.vkOutlineColor));
-
-		String systemProperties = params.systemProperties;
-		if (systemProperties == null) {
-			systemProperties = ContextHolder.getAssetAsString("defaults/system.props");
-		}
-		binding.systemProperties.setText(getSystemProperties(systemProperties));
-		binding.disablePauseToggle.setChecked(params.disablePause);
-		updateSoundBankSelection();
-	}
-
-	private void saveParams() {
-		try {
-			int width = parseInt(binding.screenWidth.getText().toString());
-			params.screenWidth = width;
-			int height = parseInt(binding.screenHeight.getText().toString());
-			params.screenHeight = height;
-			try {
-				params.screenBackgroundColor = Integer.parseInt(
-						binding.screenBackgroundHexColor.getText().toString(), 16);
-			} catch (NumberFormatException ignored) {
-			}
-			try {
-				params.screenScaleRatio = Integer.parseInt(binding.scaleRatio.getText().toString());
-			} catch (NumberFormatException e) {
-				params.screenScaleRatio = 100;
-			}
-			params.orientation = binding.screenOrientationSelector.getSelectedItemPosition();
-			params.screenGravity = binding.screenGravitySelector.getSelectedItemPosition();
-			params.screenScaleType = binding.scaleTypeSelector.getSelectedItemPosition();
-			params.screenFilter = binding.filteringToggle.isChecked();
-			params.immediateMode = binding.immediateProcessingToggle.isChecked();
-			int mode = binding.graphicalModeSelector.getSelectedItemPosition();
-			params.graphicsMode = mode;
-			if (mode == 1) {
-				if (binding.shaderSelector.getSelectedItemPosition() == 0)
-					params.shader = null;
-				else
-					params.shader = (ShaderInfo) binding.shaderSelector.getSelectedItem();
-			}
-			params.parallelRedrawScreen = binding.parallelScreenRedrawingToggle.isChecked();
-			params.forceFullscreen = binding.forceFullscreenToggle.isChecked();
-			params.showFps = binding.showFpsToggle.isChecked();
-			params.m3gForceDisableLighting = binding.forceDisableLightingToggle.isChecked();
-			params.fpsLimit = parseInt(binding.fpsLimit.getText().toString());
-
-			try {
-				params.fontSizeSmall = Integer.parseInt(binding.fontSizeSmall.getText().toString());
-			} catch (NumberFormatException e) {
-				params.fontSizeSmall = 0;
-			}
-			try {
-				params.fontSizeMedium = Integer.parseInt(binding.fontSizeMedium.getText().toString());
-			} catch (NumberFormatException e) {
-				params.fontSizeMedium = 0;
-			}
-			try {
-				params.fontSizeLarge = Integer.parseInt(binding.fontSizeLarge.getText().toString());
-			} catch (NumberFormatException e) {
-				params.fontSizeLarge = 0;
-			}
-			params.fontApplyDimensions = binding.showFontSizesInScaledPixelsToggle.isChecked();
-			params.fontAA = binding.enableAntiAliasingToggle.isChecked();
-			int fontPos = binding.fontSelector.getSelectedItemPosition();
-			params.fontFile = fontPos > 0 ? (String) binding.fontSelector.getSelectedItem() : null;
-			params.showKeyboard = binding.showVirtualKeyboardToggle.isChecked();
-			params.vkFeedback = binding.enableHapticFeedbackToggle.isChecked();
-			params.vkForceOpacity = binding.forceOpacityForOffscreenKeysToggle.isChecked();
-			params.touchInput = binding.enableTouchInputToggle.isChecked();
-
-			params.keyCodesLayout = binding.buttonsLayoutSelector.getSelectedItemPosition();
-			params.vkButtonShape = binding.buttonShapeSelector.getSelectedItemPosition();
-			params.vkAlpha = binding.changeOpacitySeekbar.getProgress();
-			params.vkHideDelay = parseInt(binding.virtualKeyboardHideDelay.getText().toString());
-			try {
-				params.vkBgColor = Integer.parseInt(
-						binding.keyboardNotPressedButtonBackgroundColorHex.getText().toString(), 16);
-			} catch (Exception ignored) {
-			}
-			try {
-				params.vkFgColor = Integer.parseInt(
-						binding.keyboardNotPressedButtonLabelColorHex.getText().toString(), 16);
-			} catch (Exception ignored) {
-			}
-			try {
-				params.vkBgColorSelected = Integer.parseInt(
-						binding.keyboardPressedButtonBackgroundColorHex.getText().toString(), 16);
-			} catch (Exception ignored) {
-			}
-			try {
-				params.vkFgColorSelected = Integer.parseInt(
-						binding.keyboardPressedButtonLabelColorHex.getText().toString(), 16);
-			} catch (Exception ignored) {
-			}
-			try {
-				params.vkOutlineColor = Integer.parseInt(
-						binding.keyboardOutlineColorHex.getText().toString(), 16);
-			} catch (Exception ignored) {
-			}
-			params.soundBank = binding.soundbankSelector.getSelectedItemPosition() > 0 ? (String)
-					binding.soundbankSelector.getSelectedItem() : null;
-			params.systemProperties = getSystemProperties(binding.systemProperties.getText().toString());
-
-			params.disablePause = binding.disablePauseToggle.isChecked();
-
-			ProfilesManager.saveConfig(params);
-		} catch (Throwable t) {
-			t.printStackTrace();
+			return null;
 		}
 	}
+
+	private Set<String> savedPresets() {
+		Set<String> saved = PreferenceManager.getDefaultSharedPreferences(this).getStringSet(PREF_RESOLUTIONS, null);
+		return saved == null ? new HashSet<>() : new HashSet<>(saved);
+	}
+
+	/** {status: ok | exists | error, presets} */
+	private Map<String, Object> presetAdd(String preset) {
+		Map<String, Object> r = new HashMap<>();
+		fillScreenSizePresets();
+		int[] p = preset == null ? null : parsePreset(preset);
+		if (p == null || p[0] <= 0 || p[1] <= 0) {
+			r.put("status", "error");
+		} else if (screenPresets.contains(preset)) {
+			r.put("status", "exists");
+		} else {
+			Set<String> set = savedPresets();
+			set.add(preset);
+			PreferenceManager.getDefaultSharedPreferences(this).edit().putStringSet(PREF_RESOLUTIONS, set).apply();
+			r.put("status", "ok");
+		}
+		r.put("presets", presets());
+		return r;
+	}
+
+	private Map<String, Object> presetEdit(String old, String preset) {
+		Map<String, Object> r = new HashMap<>();
+		fillScreenSizePresets();
+		int[] p = preset == null ? null : parsePreset(preset);
+		if (p == null || p[0] <= 0 || p[1] <= 0) {
+			r.put("status", "error");
+		} else if (!preset.equals(old) && screenPresets.contains(preset)) {
+			r.put("status", "exists");
+		} else {
+			Set<String> set = savedPresets();
+			set.remove(old);
+			set.add(preset);
+			PreferenceManager.getDefaultSharedPreferences(this).edit().putStringSet(PREF_RESOLUTIONS, set).apply();
+			r.put("status", "ok");
+		}
+		r.put("presets", presets());
+		return r;
+	}
+
+	private void presetDelete(String preset) {
+		Set<String> set = savedPresets();
+		if (set.remove(preset)) {
+			PreferenceManager.getDefaultSharedPreferences(this).edit().putStringSet(PREF_RESOLUTIONS, set).apply();
+		}
+	}
+
+	// ---- Start -----------------------------------------------------------------------------
 
 	@NonNull
-	private String getSystemProperties(String text) {
+	private static String getSystemProperties(String text) {
 		String[] lines = text.split("[\\r\\n]+");
 		ArrayList<String> list = new ArrayList<>();
 		Set<String> keys = new HashSet<>();
@@ -868,57 +760,9 @@ public class ConfigActivity extends BaseActivity implements View.OnClickListener
 		Collections.sort(list);
 		StringBuilder sb = new StringBuilder();
 		for (String string : list) {
-			sb.append(string);
-			sb.append("\n");
+			sb.append(string).append("\n");
 		}
 		return sb.toString();
-	}
-
-	@Override
-	public boolean onCreateOptionsMenu(Menu menu) {
-		MenuInflater inflater = getMenuInflater();
-		inflater.inflate(R.menu.config, menu);
-		if (isProfile) {
-			menu.findItem(R.id.action_start).setVisible(false);
-			menu.findItem(R.id.action_clear_data).setVisible(false);
-		}
-		return super.onCreateOptionsMenu(menu);
-	}
-
-	@Override
-	public boolean onOptionsItemSelected(MenuItem item) {
-		int itemId = item.getItemId();
-		if (itemId == R.id.action_start) {
-			startMIDlet();
-		} else if (itemId == R.id.action_clear_data) {
-			showClearDataDialog();
-		} else if (itemId == R.id.action_reset_settings) {
-			params = new ProfileModel(configDir);
-			loadParams(false);
-			saveParams();
-		} else if (itemId == R.id.action_reset_layout) {//noinspection ResultOfMethodCallIgnored
-			keylayoutFile.delete();
-			loadKeyLayout();
-		} else if (itemId == R.id.action_load_profile) {
-			LoadProfileDialog.newInstance(keylayoutFile.getParent())
-					.show(fragmentManager, "load_profile");
-		} else if (itemId == R.id.action_save_profile) {
-			saveParams();
-			SaveProfileDialog.getInstance(keylayoutFile.getParent())
-					.show(fragmentManager, "save_profile");
-		} else if (itemId == android.R.id.home) {
-			finish();
-		}
-		return super.onOptionsItemSelected(item);
-	}
-
-	private void showClearDataDialog() {
-		AlertDialog.Builder builder = new AlertDialog.Builder(this)
-				.setTitle(android.R.string.dialog_alert_title)
-				.setMessage(R.string.message_clear_data)
-				.setPositiveButton(android.R.string.ok, (d, w) -> FileUtils.clearDirectory(dataDir))
-				.setNegativeButton(android.R.string.cancel, null);
-		builder.show();
 	}
 
 	private void startMIDlet() {
@@ -939,345 +783,12 @@ public class ConfigActivity extends BaseActivity implements View.OnClickListener
 	private void killRunningMidlet() {
 		android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
 		if (am == null) return;
-		java.util.List<android.app.ActivityManager.RunningAppProcessInfo> processes = am.getRunningAppProcesses();
+		List<android.app.ActivityManager.RunningAppProcessInfo> processes = am.getRunningAppProcesses();
 		if (processes == null) return;
 		for (android.app.ActivityManager.RunningAppProcessInfo info : processes) {
 			if (info.processName != null && info.processName.endsWith(":midlet")) {
 				android.os.Process.killProcess(info.pid);
 			}
 		}
-	}
-
-	@SuppressLint("SetTextI18n")
-	@Override
-	public void onClick(View v) {
-		int id = v.getId();
-		if (id == R.id.swap_screen_sides) {
-			String tmp = binding.screenWidth.getText().toString();
-			binding.screenWidth.setText(binding.screenHeight.getText().toString());
-			binding.screenHeight.setText(tmp);
-		} else if (id == R.id.show_font_size_presets) {
-			new AlertDialog.Builder(this)
-					.setTitle(getString(R.string.SIZE_PRESETS))
-					.setItems(fontPresetTitles.toArray(new String[0]),
-							(dialog, which) -> {
-								int[] values = fontPresetValues.get(which);
-								binding.fontSizeSmall.setText(Integer.toString(values[0]));
-								binding.fontSizeMedium.setText(Integer.toString(values[1]));
-								binding.fontSizeLarge.setText(Integer.toString(values[2]));
-							})
-					.show();
-		} else if (id == R.id.select_screen_background_color) {
-			showColorPicker(binding.screenBackgroundHexColor);
-		} else if (id == R.id.update_keyboard_not_pressed_button_background_color) {
-			showColorPicker(binding.keyboardNotPressedButtonBackgroundColorHex);
-		} else if (id == R.id.update_keyboard_not_pressed_button_label_color) {
-			showColorPicker(binding.keyboardNotPressedButtonLabelColorHex);
-		} else if (id == R.id.update_keyboard_pressed_button_label_color) {
-			showColorPicker(binding.keyboardPressedButtonLabelColorHex);
-		} else if (id == R.id.update_keyboard_pressed_button_background_color) {
-			showColorPicker(binding.keyboardPressedButtonBackgroundColorHex);
-		} else if (id == R.id.update_keyboard_outline_color) {
-			showColorPicker(binding.keyboardOutlineColorHex);
-		} else if (id == R.id.show_key_mappings) {
-			Intent i = new Intent(getIntent().getAction(), Uri.parse(configDir.getPath()),
-					this, KeyMapperActivity.class);
-			startActivity(i);
-		}
-	}
-
-	private void showScreenPresets(View v) {
-		presetsAdapter = new ResolutionAdapter();
-		presetsDialog = new AlertDialog.Builder(this)
-				.setTitle(R.string.SIZE_PRESETS)
-				.setAdapter(presetsAdapter, (d, which) -> {
-					String string = screenPresets.get(which);
-					int separator = string.indexOf(RESOLUTION_TEMPLATE);
-					binding.screenWidth.setText(string.substring(0, separator));
-					binding.screenHeight.setText(string.substring(separator + 3));
-				})
-				.setNegativeButton(android.R.string.cancel, null)
-				.create();
-		presetsDialog.setOnShowListener(d -> {
-			ListView listView = ((AlertDialog) d).getListView();
-			listView.setOnItemLongClickListener((parent, view, position, id) -> {
-				String item = screenPresets.get(position);
-				if (!customPresets.contains(item)) {
-					Toast.makeText(this, R.string.preset_cannot_delete, Toast.LENGTH_SHORT).show();
-				} else {
-					showPresetPopup(view, item);
-				}
-				return true;
-			});
-		});
-		presetsDialog.show();
-	}
-
-	private void showPresetPopup(View anchor, String preset) {
-		PopupMenu popup = new PopupMenu(this, anchor);
-		Menu menu = popup.getMenu();
-		SpannableString editLabel = new SpannableString(getString(R.string.edit));
-		editLabel.setSpan(new ForegroundColorSpan(ContextCompat.getColor(this, R.color.btn_bg_normal)), 0, editLabel.length(), 0);
-		menu.add(0, 0, 0, editLabel);
-		SpannableString deleteLabel = new SpannableString(getString(R.string.action_context_delete));
-		deleteLabel.setSpan(new ForegroundColorSpan(Color.RED), 0, deleteLabel.length(), 0);
-		menu.add(0, 1, 1, deleteLabel);
-		popup.setOnMenuItemClickListener(menuItem -> {
-			if (menuItem.getItemId() == 0) {
-				showEditResolutionDialog(preset);
-			} else {
-				if (presetsDialog != null) presetsDialog.dismiss();
-				new AlertDialog.Builder(this)
-						.setTitle(R.string.delete_resolution_title)
-						.setMessage(getString(R.string.delete_resolution_message, preset))
-						.setPositiveButton(R.string.action_context_delete, (d, w) -> deleteCustomPreset(preset))
-						.setNegativeButton(android.R.string.cancel, null)
-						.show();
-			}
-			return true;
-		});
-		popup.show();
-	}
-
-	private void showEditResolutionDialog(String preset) {
-		int sep = preset.indexOf(RESOLUTION_TEMPLATE);
-		String currentWidth = preset.substring(0, sep);
-		String currentHeight = preset.substring(sep + 3);
-		DialogChangePresetBinding dialogBinding = DialogChangePresetBinding.inflate(LayoutInflater.from(this));
-		dialogBinding.etWidth.setText(currentWidth);
-		dialogBinding.etHeight.setText(currentHeight);
-		new AlertDialog.Builder(this)
-				.setTitle(R.string.edit_resolution_title)
-				.setView(dialogBinding.getRoot())
-				.setPositiveButton(R.string.save, (d, w) -> {
-					int newW = parseInt(dialogBinding.etWidth.getText().toString().trim());
-					int newH = parseInt(dialogBinding.etHeight.getText().toString().trim());
-					if (newW <= 0 || newH <= 0) {
-						Toast.makeText(this, R.string.error, Toast.LENGTH_SHORT).show();
-						return;
-					}
-					String newPreset = newW + RESOLUTION_TEMPLATE + newH;
-					if (!newPreset.equals(preset)) {
-						updateCustomPreset(preset, newPreset);
-					}
-				})
-				.setNegativeButton(android.R.string.cancel, null)
-				.show();
-	}
-
-	private void updateCustomPreset(String oldPreset, String newPreset) {
-		if (screenPresets.contains(newPreset)) {
-			Toast.makeText(this, R.string.not_saved_exists, Toast.LENGTH_SHORT).show();
-			return;
-		}
-		SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(this);
-		Set<String> saved = preferences.getStringSet("ResolutionsPreset", null);
-		Set<String> updated = saved != null ? new HashSet<>(saved) : new HashSet<>();
-		updated.remove(oldPreset);
-		updated.add(newPreset);
-		preferences.edit().putStringSet("ResolutionsPreset", updated).apply();
-		customPresets.remove(oldPreset);
-		screenPresets.remove(oldPreset);
-		customPresets.add(newPreset);
-		screenPresets.add(newPreset);
-		sortPresets();
-		if (presetsAdapter != null) presetsAdapter.notifyDataSetChanged();
-	}
-
-	private void deleteCustomPreset(String preset) {
-		SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(this);
-		Set<String> saved = preferences.getStringSet("ResolutionsPreset", null);
-		if (saved != null) {
-			Set<String> updated = new HashSet<>(saved);
-			updated.remove(preset);
-			preferences.edit().putStringSet("ResolutionsPreset", updated).apply();
-		}
-		customPresets.remove(preset);
-		screenPresets.remove(preset);
-		if (presetsAdapter != null) presetsAdapter.notifyDataSetChanged();
-	}
-
-	private void showColorPicker(EditText et) {
-		AmbilWarnaDialog.OnAmbilWarnaListener colorListener = new AmbilWarnaDialog.OnAmbilWarnaListener() {
-			@Override
-			public void onOk(AmbilWarnaDialog dialog, int color) {
-				et.setText(String.format("%06X", color & 0xFFFFFF));
-				ColorDrawable drawable = (ColorDrawable) TextViewCompat.getCompoundDrawablesRelative(et)[2];
-				drawable.setColor(color);
-			}
-
-			@Override
-			public void onCancel(AmbilWarnaDialog dialog) {
-			}
-		};
-		int color = parseInt(et.getText().toString().trim(), 16);
-		new AmbilWarnaDialog(this, color | 0xFF000000, colorListener).show();
-	}
-
-	private void addResolutionToPresets() {
-		String width = binding.screenWidth.getText().toString();
-		String height = binding.screenHeight.getText().toString();
-		if (width.isEmpty()) width = "-1";
-		if (height.isEmpty()) height = "-1";
-		int w = parseInt(width);
-		int h = parseInt(height);
-		if (w <= 0 || h <= 0) {
-			Toast.makeText(this, R.string.error, Toast.LENGTH_SHORT).show();
-			return;
-		}
-		String preset = width + RESOLUTION_TEMPLATE + height;
-		if (screenPresets.contains(preset)) {
-			Toast.makeText(this, R.string.not_saved_exists, Toast.LENGTH_SHORT).show();
-			return;
-		}
-
-		SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(this);
-		Set<String> saved = preferences.getStringSet("ResolutionsPreset", null);
-		Set<String> set = saved != null ? new HashSet<>(saved) : new HashSet<>(1);
-		if (set.add(preset)) {
-			preferences.edit().putStringSet("ResolutionsPreset", set).apply();
-			screenPresets.add(preset);
-			customPresets.add(preset);
-			sortPresets();
-			if (presetsAdapter != null) presetsAdapter.notifyDataSetChanged();
-			Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show();
-		} else {
-			Toast.makeText(this, R.string.not_saved_exists, Toast.LENGTH_SHORT).show();
-		}
-	}
-
-	@Override
-	public void onTuneComplete(float[] values) {
-		params.shader.values = values;
-	}
-
-	private class ResolutionAdapter extends ArrayAdapter<String> {
-		ResolutionAdapter() {
-			super(ConfigActivity.this, R.layout.item_resolution_preset, screenPresets);
-		}
-
-		@NonNull
-		@Override
-		public View getView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
-			if (convertView == null) {
-				convertView = getLayoutInflater().inflate(R.layout.item_resolution_preset, parent, false);
-			}
-			String item = getItem(position);
-			((TextView) convertView.findViewById(R.id.resolution_text)).setText(item);
-			View icon = convertView.findViewById(R.id.custom_icon);
-			if (customPresets.contains(item)) {
-				icon.setVisibility(View.VISIBLE);
-				icon.setOnClickListener(clickedView -> showPresetPopup(clickedView, item));
-			} else {
-				icon.setVisibility(View.GONE);
-				icon.setOnClickListener(null);
-			}
-			return convertView;
-		}
-	}
-
-	private static class ColorTextWatcher implements TextWatcher {
-		private final EditText editText;
-		private final ColorDrawable drawable;
-
-		ColorTextWatcher(EditText editText) {
-			this.editText = editText;
-			int size = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 32,
-					editText.getResources().getDisplayMetrics());
-			ColorDrawable colorDrawable = new ColorDrawable();
-			colorDrawable.setBounds(0, 0, size, size);
-			TextViewCompat.setCompoundDrawablesRelative(editText,null, null, colorDrawable, null);
-			drawable = colorDrawable;
-			editText.setFilters(new InputFilter[]{this::filter});
-		}
-
-		private CharSequence filter(CharSequence src, int ss, int se, Spanned dst, int ds, int de) {
-			StringBuilder sb = new StringBuilder(se - ss);
-			for (int i = ss; i < se; i++) {
-				char c = src.charAt(i);
-				if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F')) {
-					sb.append(c);
-				} else if (c >= 'a' && c <= 'f') {
-					sb.append((char) (c - 32));
-				}
-			}
-			return sb;
-		}
-
-		@Override
-		public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-		}
-
-		@Override
-		public void onTextChanged(CharSequence s, int start, int before, int count) {
-			if (s.length() > 6) {
-				if (start >= 6) editText.getText().delete(6, s.length());
-				else {
-					int st = start + count;
-					int end = st + (before == 0 ? count : before);
-					editText.getText().delete(st, Math.min(end, s.length()));
-				}
-			}
-		}
-
-		@Override
-		public void afterTextChanged(Editable s) {
-			if (s.length() == 0) return;
-			try {
-				int color = Integer.parseInt(s.toString(), 16);
-				drawable.setColor(color | Color.BLACK);
-			} catch (NumberFormatException e) {
-				drawable.setColor(Color.BLACK);
-				s.clear();
-			}
-		}
-	}
-
-	private static class ResolutionAutoFill implements TextWatcher, View.OnFocusChangeListener {
-		private final EditText src;
-		private final EditText dst;
-		private final float aspect;
-
-		public ResolutionAutoFill(EditText src, EditText dst, float aspect) {
-			this.src = src;
-			this.dst = dst;
-			this.aspect = aspect;
-			if (src.hasFocus())
-				src.addTextChangedListener(this);
-		}
-
-		@Override
-		public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-
-		}
-
-		@Override
-		public void onTextChanged(CharSequence s, int start, int before, int count) {
-
-		}
-
-		@Override
-		public void afterTextChanged(Editable s) {
-			try {
-				int size = Integer.parseInt(src.getText().toString());
-				if (size <= 0) return;
-				int value = Math.round(size * aspect);
-				dst.setText(String.valueOf(value));
-			} catch (NumberFormatException ignored) { }
-		}
-
-		public void onFocusChange(View v, boolean hasFocus) {
-			if (hasFocus) {
-				src.addTextChangedListener(this);
-			} else {
-				src.removeTextChangedListener(this);
-			}
-		}
-	}
-
-	@Override
-	protected void onDestroy() {
-		binding = null;
-		super.onDestroy();
 	}
 }
