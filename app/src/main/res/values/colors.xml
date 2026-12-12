@@ -38,7 +38,6 @@
     <!-- Ring drawn around a focused filled button: contrasts with the accent fill -->
     <color name="focus_ring_on_accent">@color/text_primary</color>
     <!-- inputDecorationTheme.fillColor -->
-    <color name="input_fill">#12369FE7</color>
 
     <!-- Older names still used by layouts -->
     <color name="btn_bg_normal">@color/accent</color>

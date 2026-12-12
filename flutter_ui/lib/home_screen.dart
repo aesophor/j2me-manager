@@ -363,6 +363,8 @@ class _SearchBar extends StatelessWidget {
                   hintText: hint,
                   filled: false,
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
                   isCollapsed: true,
                   // The theme pads its fields for a 48dp box: in this short bar that pushed the text up
                   contentPadding: EdgeInsets.zero,

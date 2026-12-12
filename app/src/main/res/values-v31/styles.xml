@@ -2,6 +2,9 @@
 <resources>
     <!-- Plain black launch splash for game shortcuts (no J2ME Loader icon) -->
     <style name="AppTheme.Launch">
+        <!-- This file replaces the whole style from values/: repeat "no action bar" here -->
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
         <item name="android:windowSplashScreenBackground">@android:color/black</item>
         <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>

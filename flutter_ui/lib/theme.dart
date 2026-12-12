@@ -75,10 +75,18 @@ class AppTheme {
         behavior: SnackBarBehavior.floating,
         dismissDirection: DismissDirection.horizontal,
       ),
+      // Outlined, no fill, label on the border: nfile's fields (Create Archive dialog)
       inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: primary.withAlpha(18),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+        filled: false,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: colorScheme.outline),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: primary, width: 2),
+        ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       ),
       filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: _buttonShape)),

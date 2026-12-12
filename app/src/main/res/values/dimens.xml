@@ -3,7 +3,7 @@
     <!-- Corner radii of the Flutter UI (flutter_ui/lib/theme.dart) -->
     <dimen name="radius_button">12dp</dimen>
     <dimen name="radius_item">12dp</dimen>
-    <dimen name="radius_field">14dp</dimen>
+    <dimen name="radius_field">12dp</dimen>
     <dimen name="radius_card">16dp</dimen>
     <dimen name="radius_popup">16dp</dimen>
     <dimen name="radius_dialog">28dp</dimen>
