@@ -61,6 +61,7 @@
     <string name="install_multiple_more">…and %1$d more</string>
     <string name="invalid_resolution_not_saved">Invalid resolutions: not saved!</string>
     <string name="warn_install_from_net">File will be downloaded from Internet</string>
+    <string name="install_confirm">Do you want to install this app?</string>
     <string name="reinstall">App already installed.\n\nDo you want to reinstall it?\nAll data will be saved.</string>
     <string name="reinstall_newest">Update this app to version %1$s?\n\nCurrently installed: %2$s\nAll data will be saved.</string>
     <string name="reinstall_older">Replace this app with version %1$s?\n\nCurrently installed: %2$s\nOlder version may not working correctly with recorded data.</string>

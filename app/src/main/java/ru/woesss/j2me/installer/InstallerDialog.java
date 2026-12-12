@@ -274,11 +274,8 @@ public class InstallerDialog extends DialogFragment {
 		SpannableStringBuilder message;
 		switch (status) {
 			case AppInstaller.STATUS_NEW:
-				if (installer.getJar() != null) {
-					convert();
-					return;
-				}
 				message = nd.getInfo(requireActivity());
+				message.append('\n').append(getString(R.string.install_confirm));
 				break;
 			case AppInstaller.STATUS_OLDEST:
 				message = new SpannableStringBuilder(getString(
