@@ -6,9 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../bridge.dart';
 
-/// The MIDlet's own icon, zoomed to fill a rounded tile (nfile's file-type tile). The
-/// transparent border many icons carry is cropped away first, so the artwork itself reaches
-/// the edges. J2ME icons are tiny pixel art, so they are scaled without smoothing.
+/// The MIDlet's own icon filling a rounded tile, drawn as File Manager draws a .jar's icon
+/// (like an APK's): the whole image scaled to cover the tile, smoothed.
 class AppIcon extends StatefulWidget {
   final MidletApp app;
   final double size;
@@ -18,7 +17,7 @@ class AppIcon extends StatefulWidget {
   State<AppIcon> createState() => _AppIconState();
 }
 
-/// A decoded icon and the box around its visible pixels.
+/// A decoded icon and the part of it drawn (the whole image).
 class _Art {
   final ui.Image image;
   final Rect bounds;
@@ -69,22 +68,7 @@ class _AppIconState extends State<AppIcon> {
     try {
       final codec = await ui.instantiateImageCodec(await file.readAsBytes());
       final image = (await codec.getNextFrame()).image;
-      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-      if (data == null) return _Art(image, Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()));
-      final w = image.width, h = image.height;
-      var left = w, top = h, right = -1, bottom = -1;
-      for (var y = 0; y < h; y++) {
-        for (var x = 0; x < w; x++) {
-          if (data.getUint8((y * w + x) * 4 + 3) > 16) {
-            if (x < left) left = x;
-            if (x > right) right = x;
-            if (y < top) top = y;
-            if (y > bottom) bottom = y;
-          }
-        }
-      }
-      if (right < left) return null; // fully transparent
-      return _Art(image, Rect.fromLTRB(left.toDouble(), top.toDouble(), right + 1.0, bottom + 1.0));
+      return _Art(image, Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()));
     } catch (_) {
       return null;
     }
@@ -114,15 +98,11 @@ class _ArtPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // BoxFit.cover with Image's default smoothing, as File Manager's file tiles
     final b = art.bounds;
-    final ratio = b.width / b.height;
-    // Near-square art fills the tile (a sliver is cropped); a wide or tall logo is shown whole
-    final cover = ratio > 0.8 && ratio < 1.25;
-    final scale = cover
-        ? (size.width / b.width > size.height / b.height ? size.width / b.width : size.height / b.height)
-        : (size.width / b.width < size.height / b.height ? size.width / b.width : size.height / b.height);
+    final scale = size.width / b.width > size.height / b.height ? size.width / b.width : size.height / b.height;
     final dst = Rect.fromCenter(center: size.center(Offset.zero), width: b.width * scale, height: b.height * scale);
-    canvas.drawImageRect(art.image, b, dst, Paint()..filterQuality = FilterQuality.none);
+    canvas.drawImageRect(art.image, b, dst, Paint()..filterQuality = FilterQuality.medium);
   }
 
   @override
