@@ -115,6 +115,9 @@ public class MicroActivity extends AppCompatActivity {
 	private InputMethodManager inputMethodManager;
 	private boolean imeVisible;
 	private int statusBarInset;
+	/** The MIDlet is not started until the system bars have finished hiding. */
+	private boolean systemBarsReady;
+	private static final long SYSTEM_BARS_TIMEOUT_MS = 1500;
 	private int toolbarHeight;
 	private int menuKey;
 	private String appPath;
@@ -172,6 +175,12 @@ public class MicroActivity extends AppCompatActivity {
 		cutoutsEnabled = sp.getBoolean(PREF_ADD_CUTOUT_AREA, false) &&
 				Build.VERSION.SDK_INT >= Build.VERSION_CODES.P;
 		setupInsets();
+		if (statusBarEnabled) {
+			systemBarsReady = true;
+		} else {
+			hideSystemUI();
+			view.postDelayed(this::onSystemBarsReady, SYSTEM_BARS_TIMEOUT_MS);
+		}
 		if (sp.getBoolean(PREF_KEEP_SCREEN, false)) {
 			getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 		}
@@ -255,7 +264,7 @@ public class MicroActivity extends AppCompatActivity {
 	public void onResume() {
 		super.onResume();
 		visible = true;
-		if (!pauseSuppressed) {
+		if (!pauseSuppressed && systemBarsReady) {
 			MidletThread.resumeApp();
 		}
 	}
@@ -380,6 +389,10 @@ public class MicroActivity extends AppCompatActivity {
 
 			v.setPadding(insets.left, 0, insets.right, insets.bottom);
 			updateOverlayLocation();
+			if (!systemBarsReady && !windowInsets.isVisible(WindowInsetsCompat.Type.statusBars())) {
+				// Let the layout pass with the full-screen size finish before the game starts
+				v.post(this::onSystemBarsReady);
+			}
 			return WindowInsetsCompat.CONSUMED;
 		});
 
@@ -401,6 +414,16 @@ public class MicroActivity extends AppCompatActivity {
 					}
 				} else { ViewCompat.requestApplyInsets(binding.midletFrame); }
 			});
+		}
+	}
+
+	private void onSystemBarsReady() {
+		if (systemBarsReady) {
+			return;
+		}
+		systemBarsReady = true;
+		if (!pauseSuppressed) {
+			MidletThread.resumeApp();
 		}
 	}
 
