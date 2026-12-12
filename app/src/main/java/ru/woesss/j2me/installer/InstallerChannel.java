@@ -20,6 +20,9 @@ package ru.woesss.j2me.installer;
 import android.app.Application;
 import android.content.Context;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.text.SpannableStringBuilder;
 import android.util.Log;
 
@@ -89,8 +92,34 @@ public final class InstallerChannel {
 	@Nullable
 	private Batch batch;
 
+	/** The launcher's binding, handed back when the popup (InstallActivity) closes. */
+	@Nullable
+	private FragmentActivity launcher;
+	private ActivityResultLauncher<String> launcherPicker;
+	private FlutterEngine launcherEngine;
+	/** InstallActivity while it shows the dialog; it closes when nothing is left to install. */
+	@Nullable
+	private FragmentActivity popup;
+	@Nullable
+	private Runnable onPopupIdle;
+	/** "Staging app…" stays this long once on screen, about as long as Android's own. */
+	private static final long MIN_STAGING_MS = 1000;
+	private final Handler handler = new Handler(Looper.getMainLooper());
+	/** Uptime when "Staging app…" appeared, 0 until it has. */
+	private long stagingShownAt;
+	/** The popup shows "Staging app…". */
+	private boolean staging;
+	/** The JAR's info, read before "Staging app…" was on screen. */
+	@Nullable
+	private Runnable heldResult;
+
 	private InstallerChannel(Application app) {
 		this.app = app;
+	}
+
+	/** The installer's dialog, for InstallActivity's native renderer. */
+	public HostedDialog dialog() {
+		return dialog;
 	}
 
 	public static InstallerChannel get(Context context) {
@@ -102,10 +131,33 @@ public final class InstallerChannel {
 
 	/** Call from the activity's onCreate (registers an activity result launcher). */
 	public void attach(FragmentActivity activity, FlutterEngine engine) {
-		this.activity = activity;
+		launcher = activity;
+		launcherEngine = engine;
+		launcherPicker = activity.registerForActivityResult(FileUtils.getFilePicker(), this::onPickJarResult);
 		appRepository = new ViewModelProvider(activity).get(AppListModel.class).getAppRepository();
+		if (popup == null) bindLauncher();
+	}
+
+	private void bindLauncher() {
+		activity = launcher;
+		jarPicker = launcherPicker;
+		dialog.attach(launcherEngine.getDartExecutor().getBinaryMessenger());
+	}
+
+	/**
+	 * Call from InstallActivity's onCreate: the dialog is drawn there by [renderer], natively, over
+	 * the app that opened the file, until the install is done ([onIdle] closes it). The launcher's
+	 * list is used if it is open, so it shows the new app.
+	 */
+	public void attachPopup(FragmentActivity activity, HostedDialog.Renderer renderer, Runnable onIdle) {
+		popup = activity;
+		onPopupIdle = onIdle;
+		this.activity = activity;
 		jarPicker = activity.registerForActivityResult(FileUtils.getFilePicker(), this::onPickJarResult);
-		dialog.attach(engine.getDartExecutor().getBinaryMessenger());
+		if (appRepository == null) {
+			appRepository = new ViewModelProvider(activity).get(AppListModel.class).getAppRepository();
+		}
+		dialog.setRenderer(renderer);
 	}
 
 	/**
@@ -126,9 +178,26 @@ public final class InstallerChannel {
 	}
 
 	public void detach(FragmentActivity activity) {
+		if (launcher == activity) {
+			launcher = null;
+			launcherPicker = null;
+			launcherEngine = null;
+		}
+		if (popup == activity) {
+			popup = null;
+			onPopupIdle = null;
+			dialog.setRenderer(null);
+			if (heldResult != null) {
+				Runnable r = heldResult;
+				heldResult = null;
+				handler.post(r);
+			}
+		}
 		if (this.activity == activity) {
 			this.activity = null;
 			jarPicker = null;
+			// Popup gone mid-install: the launcher, if open, shows the rest
+			if (launcher != null) bindLauncher();
 		}
 	}
 
@@ -170,6 +239,7 @@ public final class InstallerChannel {
 			r.close();
 		}
 		closeWhenIdle.clear();
+		if (onPopupIdle != null) onPopupIdle.run();
 	}
 
 	private void run(SingleOnSubscribe<Integer> work) {
@@ -181,11 +251,33 @@ public final class InstallerChannel {
 		//noinspection ResultOfMethodCallIgnored
 		work.subscribeOn(Schedulers.computation())
 				.observeOn(AndroidSchedulers.mainThread())
-				.subscribe(status -> {
+				.subscribe(status -> deliver(() -> {
 					if (s == session) onStatus(status);
-				}, e -> {
+				}), e -> {
 					if (s == session) onError(e);
 				});
+	}
+
+	/** A staging result waits until "Staging app…" has been on screen for a moment. */
+	private void deliver(Runnable result) {
+		if (!staging || !apkStyle()) {
+			result.run();
+		} else if (stagingShownAt == 0) {
+			heldResult = result;
+		} else {
+			handler.postAtTime(result, stagingShownAt + MIN_STAGING_MS);
+		}
+	}
+
+	/** Call when the popup's dialog is on screen (InstallActivity's renderer). */
+	public void onPopupShown() {
+		if (!staging || stagingShownAt != 0) return;
+		stagingShownAt = SystemClock.uptimeMillis();
+		if (heldResult != null) {
+			Runnable r = heldResult;
+			heldResult = null;
+			handler.postAtTime(r, stagingShownAt + MIN_STAGING_MS);
+		}
 	}
 
 	/** The activity's resources follow the in-app language choice; the application's may lag behind. */
@@ -208,7 +300,63 @@ public final class InstallerChannel {
 	}
 
 	private void showProgress(int statusRes) {
+		staging = false;
+		if (apkStyle()) {
+			// Android's package installer: "Staging app…" (Cancel), then "Installing…"
+			staging = statusRes == R.string.loading_info;
+			stagingShownAt = 0;
+			// Before the JAR is read its name is not known: "Unknown", as the system says
+			HostedDialog.Spec spec = new HostedDialog.Spec().symbol("install")
+					.icon(staging || installer == null ? null : installer.getIconPath())
+					.title(staging || title == null ? app.getString(android.R.string.unknownName) : title)
+					.status(str(staging ? R.string.popup_staging : R.string.popup_installing), true)
+					.fill(staging ? MIN_STAGING_MS : 0);
+			if (staging && installer != null && batch == null) {
+				spec.button("cancel", label(android.R.string.cancel), HostedDialog.TEXT, this::cancelSingle);
+			} else {
+				// Installing: Cancel stays, greyed out
+				spec.button("cancel", label(android.R.string.cancel), HostedDialog.DISABLED, () -> {});
+			}
+			dialog.show(spec);
+			return;
+		}
 		dialog.show(spec().status(str(statusRes), true));
+	}
+
+	/** The popup over another app (InstallActivity) looks and words things like Android's package installer. */
+	private boolean apkStyle() {
+		return popup != null && activity == popup;
+	}
+
+	/** The popup's install / update question, with only the game's icon and name above it. */
+	private boolean confirmApkStyle(int status) {
+		Descriptor nd = installer.getNewDescriptor();
+		String question;
+		String action;
+		switch (status) {
+			case AppInstaller.STATUS_NEW -> {
+				question = str(R.string.install_confirm);
+				action = label(R.string.install);
+			}
+			case AppInstaller.STATUS_NEWEST, AppInstaller.STATUS_EQUAL -> {
+				question = str(R.string.popup_update_confirm);
+				action = str(R.string.popup_update);
+			}
+			case AppInstaller.STATUS_OLDEST -> {
+				question = str(R.string.reinstall_older, nd.getVersion(), installer.getCurrentVersion());
+				action = str(R.string.popup_update);
+			}
+			default -> {
+				return false;
+			}
+		}
+		title = nd.getName();
+		message = null;
+		dialog.show(new HostedDialog.Spec().symbol("install").icon(installer.getIconPath())
+				.title(title).message(question)
+				.button("cancel", label(android.R.string.cancel), HostedDialog.TEXT, this::cancelSingle)
+				.button("install", action, HostedDialog.TEXT, this::convert));
+		return true;
 	}
 
 	private void cancelSingle() {
@@ -242,6 +390,20 @@ public final class InstallerChannel {
 	private void onStatus(int status) {
 		if (batch != null) {
 			onBatchStatus(status);
+			return;
+		}
+		if (status == AppInstaller.STATUS_SUCCESS && apkStyle()) {
+			AppItem item = installer.getExistsApp();
+			dialog.show(new HostedDialog.Spec().symbol("install").icon(item.getImagePathExt())
+					.title(title).message(str(R.string.popup_installed))
+					.button("close", str(R.string.popup_done), HostedDialog.TEXT, this::finish)
+					.button("start", str(R.string.popup_open), HostedDialog.TEXT, () -> {
+						startApp(item);
+						finish();
+					}));
+			return;
+		}
+		if (status != AppInstaller.STATUS_SUCCESS && apkStyle() && confirmApkStyle(status)) {
 			return;
 		}
 		if (status == AppInstaller.STATUS_SUCCESS) {

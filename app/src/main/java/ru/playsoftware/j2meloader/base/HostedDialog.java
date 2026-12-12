@@ -38,6 +38,8 @@ public final class HostedDialog implements MethodChannel.MethodCallHandler {
 	public static final String PRIMARY = "primary";
 	public static final String TEXT = "text";
 	public static final String DESTRUCTIVE = "destructive";
+	/** Shown greyed out (native renderer only), like the package installer's Cancel while installing. */
+	public static final String DISABLED = "disabled";
 
 	/** Shared by all dialogs so Dart can drop a "getState" reply older than a push. */
 	private static int lastSeq;
@@ -49,6 +51,14 @@ public final class HostedDialog implements MethodChannel.MethodCallHandler {
 	@Nullable
 	private Spec spec;
 	private int seq = ++lastSeq;
+	/** Draws the dialog natively instead of in Flutter while set (see NativeDialogRenderer). */
+	@Nullable
+	private Renderer renderer;
+
+	/** Shows a {@link Spec} (null: nothing); a press is passed back with {@link #choose}. */
+	public interface Renderer {
+		void render(@Nullable Spec spec, int seq);
+	}
 
 	public HostedDialog(String name) {
 		this.name = name;
@@ -75,6 +85,16 @@ public final class HostedDialog implements MethodChannel.MethodCallHandler {
 		push();
 	}
 
+	/** Native drawing instead of the Flutter channel while [renderer] is set; null goes back to Flutter. */
+	public void setRenderer(@Nullable Renderer renderer) {
+		this.renderer = renderer;
+		if (renderer != null) {
+			renderer.render(spec, seq);
+		} else {
+			push();
+		}
+	}
+
 	public void hide() {
 		if (spec != null) show(null);
 	}
@@ -84,14 +104,20 @@ public final class HostedDialog implements MethodChannel.MethodCallHandler {
 	}
 
 	private void push() {
-		if (channel != null) channel.invokeMethod("state", state());
+		if (renderer != null) {
+			renderer.render(spec, seq);
+		} else if (channel != null) {
+			channel.invokeMethod("state", state());
+		}
 	}
 
 	private Map<String, Object> state() {
 		Map<String, Object> m = new HashMap<>();
 		m.put("seq", seq);
-		m.put("visible", spec != null);
-		if (spec != null) {
+		// Drawn natively: Flutter shows nothing, even if it asks with getState
+		boolean visible = spec != null && renderer == null;
+		m.put("visible", visible);
+		if (visible) {
 			m.put("title", spec.title);
 			m.put("message", spec.message);
 			m.put("status", spec.status);
@@ -119,18 +145,23 @@ public final class HostedDialog implements MethodChannel.MethodCallHandler {
 				Integer s = call.argument("seq");
 				String id = call.argument("id");
 				result.success(null);
-				if (spec == null || s == null || s != seq) return;
-				for (Button b : spec.buttons) {
-					if (b.id.equals(id)) {
-						int before = seq;
-						b.action.run();
-						// Like an AlertDialog button: close unless the action showed something else
-						if (seq == before) hide();
-						return;
-					}
-				}
+				if (s != null) choose(s, id);
 			}
 			default -> result.notImplemented();
+		}
+	}
+
+	/** Runs button [id] of the dialog shown as [s]; a press on an older dialog is ignored. */
+	public void choose(int s, String id) {
+		if (spec == null || s != seq) return;
+		for (Button b : spec.buttons) {
+			if (b.id.equals(id)) {
+				int before = seq;
+				b.action.run();
+				// Like an AlertDialog button: close unless the action showed something else
+				if (seq == before) hide();
+				return;
+			}
 		}
 	}
 
@@ -140,6 +171,7 @@ public final class HostedDialog implements MethodChannel.MethodCallHandler {
 		String message;
 		String status;
 		boolean busy;
+		long fillMs;
 		String icon;
 		String symbol;
 		final List<Button> buttons = new ArrayList<>();
@@ -151,6 +183,12 @@ public final class HostedDialog implements MethodChannel.MethodCallHandler {
 
 		public Spec message(CharSequence message) {
 			this.message = message == null ? null : message.toString().trim();
+			return this;
+		}
+
+		/** The native renderer fills the bar over [ms] instead of an endless bar. */
+		public Spec fill(long ms) {
+			this.fillMs = ms;
 			return this;
 		}
 
@@ -176,6 +214,18 @@ public final class HostedDialog implements MethodChannel.MethodCallHandler {
 			buttons.add(new Button(id, label.toString(), kind, action));
 			return this;
 		}
+
+		@Nullable public String title() { return title; }
+		@Nullable public String message() { return message; }
+		@Nullable public String status() { return status; }
+		public boolean busy() { return busy; }
+		public long fillMs() { return fillMs; }
+		@Nullable public String icon() { return icon; }
+		@Nullable public String symbol() { return symbol; }
+		public int buttonCount() { return buttons.size(); }
+		public String buttonId(int i) { return buttons.get(i).id; }
+		public String buttonLabel(int i) { return buttons.get(i).label; }
+		public String buttonKind(int i) { return buttons.get(i).kind; }
 	}
 
 	private static final class Button {

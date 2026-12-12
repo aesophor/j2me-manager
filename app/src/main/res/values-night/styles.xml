@@ -11,4 +11,5 @@
         <item name="appDialogColor">#000102</item>
         <item name="appPopupColor">#0F1010</item>
     </style>
+    <style name="InstallPopupBase" parent="android:Theme.DeviceDefault.NoActionBar" />
 </resources>

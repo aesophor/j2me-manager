@@ -129,6 +129,13 @@
             android:taskAffinity=""
             android:theme="@style/AppTheme.Launch"
             android:windowSoftInputMode="stateHidden|adjustResize" />
+        <!-- Install / update popup over the app that opened a JAR (explicit intent only) -->
+        <activity
+            android:name="ru.woesss.j2me.installer.InstallActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/InstallPopup"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|navigation" />
         <activity
             android:name="javax.microedition.shell.MicroActivity"
             android:exported="false"
