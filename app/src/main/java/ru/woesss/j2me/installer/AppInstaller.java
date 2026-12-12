@@ -20,6 +20,8 @@ import android.app.Application;
 import android.net.Uri;
 import android.util.Log;
 
+import androidx.annotation.Nullable;
+
 import com.android.dx.command.dexer.Main;
 
 import net.lingala.zip4j.io.inputstream.ZipInputStream;
@@ -74,6 +76,9 @@ public class AppInstaller {
 	private String appDirName;
 	private File targetDir;
 	private File srcJar;
+	/** The new version's icon, unpacked from its JAR to show before it is installed. */
+	@Nullable
+	private File previewIcon;
 	private File tmpDir;
 	private AppItem currentApp;
 	private File srcFile;
@@ -155,6 +160,7 @@ public class AppInstaller {
 			srcJar = srcFile;
 			newDesc = loadManifest(srcFile);
 		}
+		loadPreviewIcon();
 		int result = checkDescriptor();
 		emitter.onSuccess(result);
 	}
@@ -167,7 +173,8 @@ public class AppInstaller {
 				emitter.onSuccess(STATUS_UNMATCHED);
 				return;
 			}
-			int result = checkDescriptor();
+			loadPreviewIcon();
+		int result = checkDescriptor();
 			emitter.onSuccess(result);
 		});
 	}
@@ -482,8 +489,25 @@ public class AppInstaller {
 		FileUtils.deleteDirectory(cacheDir);
 	}
 
+	/** The new version's icon if it could be read from the JAR, else the installed one's. */
 	String getIconPath() {
+		if (previewIcon != null && previewIcon.isFile()) return previewIcon.getAbsolutePath();
 		return targetDir.getAbsolutePath() + Config.MIDLET_ICON_FILE;
+	}
+
+	/** Unpacks the icon named by the descriptor; a game that is not installed has no other. */
+	private void loadPreviewIcon() {
+		previewIcon = null;
+		if (srcJar == null || newDesc == null) return;
+		try {
+			String icon = newDesc.getIcon();
+			if (icon == null || (!cacheDir.isDirectory() && !cacheDir.mkdirs())) return;
+			File out = new File(cacheDir, "preview_icon.png");
+			ZipUtils.unzipEntry(srcJar, icon, out);
+			previewIcon = out;
+		} catch (Exception e) {
+			Log.w(TAG, "No icon to show", e);
+		}
 	}
 
 	public AppItem getExistsApp() {
