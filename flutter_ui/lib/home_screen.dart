@@ -211,11 +211,11 @@ class _HomeScreenState extends State<HomeScreen> {
           key: _scaffoldKey,
           drawer: AppDrawer(bridge: b, onSaveLog: _saveLog),
           appBar: AppBar(
-            toolbarHeight: 64,
+            toolbarHeight: 48,
             titleSpacing: 4,
             title: Row(
               children: [
-                const Text('Games', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600)),
+                const Text('Games', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
                 const SizedBox(width: 10),
                 if (b.loaded && b.apps.isNotEmpty)
                   Container(
@@ -261,7 +261,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
                   child: _SearchBar(
                     controller: _search,
                     focusNode: _searchFocus,
@@ -287,12 +287,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (b.grid) {
       return GridView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+        padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 136,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 0.8,
+          maxCrossAxisExtent: 112,
+          mainAxisSpacing: 6,
+          crossAxisSpacing: 6,
+          childAspectRatio: 0.84,
         ),
         itemCount: apps.length,
         itemBuilder: (_, i) => AppGridCard(
@@ -306,9 +306,9 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
       itemCount: apps.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 6),
+      separatorBuilder: (_, _) => const SizedBox(height: 4),
       itemBuilder: (_, i) => AppListRow(
         key: ValueKey(apps[i].id),
         app: apps[i],
@@ -333,7 +333,7 @@ class _SearchBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      height: 52,
+      height: 40,
       decoration: BoxDecoration(
         color: theme.cardColor.withAlpha(140),
         borderRadius: BorderRadius.circular(14),

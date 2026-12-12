@@ -155,7 +155,7 @@ class AppGridCard extends StatelessWidget {
     return _TileFrame(
       onTap: onTap,
       onMenu: onMenu,
-      radius: 20,
+      radius: 14,
       autofocus: autofocus,
       focusNode: focusNode,
       child: Column(
@@ -163,10 +163,10 @@ class AppGridCard extends StatelessWidget {
         children: [
           Expanded(
             child: Container(
-              margin: const EdgeInsets.all(6),
+              margin: const EdgeInsets.all(4),
               decoration: BoxDecoration(
                 color: theme.colorScheme.primary.withAlpha(14),
-                borderRadius: BorderRadius.circular(15),
+                borderRadius: BorderRadius.circular(11),
               ),
               alignment: Alignment.center,
               child: LayoutBuilder(
@@ -175,7 +175,7 @@ class AppGridCard extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -183,7 +183,7 @@ class AppGridCard extends StatelessWidget {
                   app.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                 ),
                 const SizedBox(height: 2),
                 Row(
@@ -249,11 +249,11 @@ class AppListRow extends StatelessWidget {
       autofocus: autofocus,
       focusNode: focusNode,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
+        padding: const EdgeInsets.fromLTRB(6, 5, 0, 5),
         child: Row(
           children: [
-            AppIcon(app: app, size: 48),
-            const SizedBox(width: 16),
+            AppIcon(app: app, size: 36),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -262,15 +262,15 @@ class AppListRow extends StatelessWidget {
                     app.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                   ),
                   if (sub.isNotEmpty) ...[
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 1),
                     Text(
                       sub,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, color: muted),
+                      style: TextStyle(fontSize: 12, color: muted),
                     ),
                   ],
                 ],
@@ -280,7 +280,8 @@ class AppListRow extends StatelessWidget {
             ExcludeFocus(
               child: Builder(
                 builder: (ctx) => IconButton(
-                  icon: const Icon(Icons.more_vert),
+                  icon: const Icon(Icons.more_vert, size: 20),
+                  visualDensity: VisualDensity.compact,
                   onPressed: () {
                     final box = ctx.findRenderObject() as RenderBox;
                     onMenu(box.localToGlobal(box.size.bottomCenter(Offset.zero)));
