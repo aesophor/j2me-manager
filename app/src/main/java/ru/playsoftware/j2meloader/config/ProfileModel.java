@@ -110,6 +110,10 @@ public class ProfileModel {
 	@SerializedName("FontAntiAlias")
 	public boolean fontAA;
 
+	/** File name in the fonts dir, or null for the system font */
+	@SerializedName("FontFile")
+	public String fontFile;
+
 	@SerializedName("TouchInput")
 	public boolean touchInput;
 

@@ -288,7 +288,7 @@ public class MicroLoader {
 			Canvas.setShowFps(params.showFps);
 			Canvas.setLimitFps(params.fpsLimit);
 
-			Font.applySettings(params);
+			Font.applySettings(params, workDir + Config.FONTS_DIR);
 
 			KeyMapper.setKeyMapping(params);
 			Canvas.setHasTouchInput(params.touchInput);

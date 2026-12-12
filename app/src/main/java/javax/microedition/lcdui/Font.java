@@ -75,8 +75,12 @@ public class Font {
 		this.style = style;
 		this.size = size;
 
-		Typeface family;
-		switch (face) {
+		boolean bold = (style & STYLE_BOLD) != 0;
+		Typeface custom = getCustomTypeface(face, bold);
+		Typeface family = null;
+		if (custom != null) {
+			paint.setTypeface(custom);
+		} else switch (face) {
 			case FACE_MONOSPACE:
 				family = Typeface.MONOSPACE;
 				break;
@@ -86,17 +90,24 @@ public class Font {
 			default:
 				family = Typeface.DEFAULT;
 		}
+		if (custom == null) {
+			paint.setTypeface(Typeface.create(family, style & Typeface.BOLD_ITALIC));
+		}
 
 		paint.setColor(Color.BLACK);
-		paint.setTypeface(Typeface.create(family, style & Typeface.BOLD_ITALIC));
 		paint.setAntiAlias(antiAlias);
 		paint.setStyle(Paint.Style.FILL);
 		paint.setUnderlineText((style & STYLE_UNDERLINED) != 0);
 
-		// at first, just set the size (no matter what is put here)
-		paint.setTextSize(height);
-		// and now we set the size equal to the given one (in pixels)
-		paint.setTextSize(height * height / paint.getFontSpacing());
+		if (custom != null) {
+			// custom (pixel) fonts: the configured size is the font's pixel size, no rescaling
+			paint.setTextSize(Math.round(height));
+		} else {
+			// at first, just set the size (no matter what is put here)
+			paint.setTextSize(height);
+			// and now we set the size equal to the given one (in pixels)
+			paint.setTextSize(height * height / paint.getFontSpacing());
+		}
 
 		Paint.FontMetrics fm = new Paint.FontMetrics();
 		this.height = (int) Math.ceil(paint.getFontMetrics(fm));
@@ -177,7 +188,47 @@ public class Font {
 		return style == STYLE_ITALIC;
 	}
 
+	/** Custom font chosen in the profile: [regular, bold], or nulls for the system font */
+	private static final Typeface[] customTypefaces = new Typeface[2];
+
+	private static Typeface getCustomTypeface(int face, boolean bold) {
+		return customTypefaces[bold ? 1 : 0];
+	}
+
+	private static void loadCustomTypeface(String fontsDir, String fileName) {
+		customTypefaces[0] = customTypefaces[1] = null;
+		if (fileName == null || fileName.isEmpty() || fontsDir == null) return;
+		java.io.File file = new java.io.File(fontsDir, fileName);
+		Typeface regular = loadTypeface(file);
+		if (regular == null) return;
+		Typeface bold = null;
+		int dot = fileName.lastIndexOf('.');
+		String base = dot > 0 ? fileName.substring(0, dot) : fileName;
+		String ext = dot > 0 ? fileName.substring(dot) : "";
+		for (String suffix : new String[]{"-Bold", "-bold", "_Bold", "_bold", "Bold"}) {
+			java.io.File boldFile = new java.io.File(fontsDir, base + suffix + ext);
+			if (boldFile.isFile() && (bold = loadTypeface(boldFile)) != null) break;
+		}
+		customTypefaces[0] = regular;
+		customTypefaces[1] = bold != null ? bold : Typeface.create(regular, Typeface.BOLD);
+	}
+
+	private static Typeface loadTypeface(java.io.File file) {
+		if (!file.isFile()) return null;
+		try {
+			return Typeface.createFromFile(file);
+		} catch (Exception e) {
+			android.util.Log.w("Font", "Can't load font " + file, e);
+			return null;
+		}
+	}
+
 	public static void applySettings(ProfileModel params) {
+		applySettings(params, null);
+	}
+
+	public static void applySettings(ProfileModel params, String fontsDir) {
+		loadCustomTypeface(fontsDir, params.fontFile);
 		antiAlias = params.fontAA;
 
 		float small = params.fontSizeSmall;

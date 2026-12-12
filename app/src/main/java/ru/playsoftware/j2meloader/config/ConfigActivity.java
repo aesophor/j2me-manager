@@ -436,6 +436,34 @@ public class ConfigActivity extends BaseActivity implements View.OnClickListener
 		binding.tuneKeyCodes.setVisibility(visible);
 	}
 
+	/** Lists .ttf/.otf files in the fonts dir (bold variants are picked up automatically). */
+	private void initFontSpinner(String selected) {
+		File dir = new File(workDir + Config.FONTS_DIR);
+		if (!dir.exists()) {
+			//noinspection ResultOfMethodCallIgnored
+			dir.mkdirs();
+		}
+		ArrayList<String> names = new ArrayList<>();
+		File[] files = dir.listFiles(f -> {
+			String n = f.getName().toLowerCase(Locale.ROOT);
+			return f.isFile() && (n.endsWith(".ttf") || n.endsWith(".otf"))
+					&& !n.matches(".*[-_]?bold\\.(ttf|otf)");
+		});
+		if (files != null) {
+			for (File f : files) names.add(f.getName());
+		}
+		java.util.Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+		if (selected != null && !names.contains(selected)) {
+			names.add(0, selected); // keep the saved choice even if the file is missing
+		}
+		names.add(0, getString(R.string.font_system));
+		ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
+		adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+		binding.fontSelector.setAdapter(adapter);
+		int pos = selected == null ? 0 : names.indexOf(selected);
+		binding.fontSelector.setSelection(Math.max(pos, 0));
+	}
+
 	private void initShaderSpinner() {
 		if (spShaderAdapter != null) {
 			binding.shaderRoot.setVisibility(View.VISIBLE);
@@ -693,6 +721,7 @@ public class ConfigActivity extends BaseActivity implements View.OnClickListener
 		binding.fontSizeLarge.setText(Integer.toString(params.fontSizeLarge));
 		binding.showFontSizesInScaledPixelsToggle.setChecked(params.fontApplyDimensions);
 		binding.enableAntiAliasingToggle.setChecked(params.fontAA);
+		initFontSpinner(params.fontFile);
 		boolean showVk = params.showKeyboard;
 		binding.showVirtualKeyboardToggle.setChecked(showVk);
 		binding.virtualKeyboardConfigGroup.setVisibility(showVk ? View.VISIBLE : View.GONE);
@@ -776,6 +805,8 @@ public class ConfigActivity extends BaseActivity implements View.OnClickListener
 			}
 			params.fontApplyDimensions = binding.showFontSizesInScaledPixelsToggle.isChecked();
 			params.fontAA = binding.enableAntiAliasingToggle.isChecked();
+			int fontPos = binding.fontSelector.getSelectedItemPosition();
+			params.fontFile = fontPos > 0 ? (String) binding.fontSelector.getSelectedItem() : null;
 			params.showKeyboard = binding.showVirtualKeyboardToggle.isChecked();
 			params.vkFeedback = binding.enableHapticFeedbackToggle.isChecked();
 			params.vkForceOpacity = binding.forceOpacityForOffscreenKeysToggle.isChecked();

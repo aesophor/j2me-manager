@@ -437,6 +437,33 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent" />
 
+            <LinearLayout
+                android:id="@+id/font_root"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:minHeight="40dp"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/font_config_options_title">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:text="@string/pref_font_file"
+                    android:textAppearance="?android:attr/textAppearanceSmall"
+                    android:textColor="?attr/textColorSecondary"
+                    android:textSize="15sp" />
+
+                <Spinner
+                    android:id="@+id/font_selector"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:textColor="?attr/textColorSecondary"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
 
             <EditText
                 android:id="@+id/font_size_small"
@@ -452,7 +479,7 @@
                 app:layout_constraintHorizontal_bias="0.5"
                 app:layout_constraintHorizontal_weight="1"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@+id/font_config_options_title"
+                app:layout_constraintTop_toBottomOf="@+id/font_root"
                 tools:ignore="UnusedAttribute" />
 
             <TextView
@@ -482,7 +509,7 @@
                 app:layout_constraintHorizontal_bias="0.5"
                 app:layout_constraintHorizontal_weight="1"
                 app:layout_constraintStart_toEndOf="@+id/separator_first"
-                app:layout_constraintTop_toBottomOf="@+id/font_config_options_title"
+                app:layout_constraintTop_toBottomOf="@+id/font_root"
                 tools:ignore="UnusedAttribute" />
 
             <TextView
@@ -512,7 +539,7 @@
                 app:layout_constraintHorizontal_bias="0.5"
                 app:layout_constraintHorizontal_weight="1"
                 app:layout_constraintStart_toEndOf="@+id/separator_second"
-                app:layout_constraintTop_toBottomOf="@+id/font_config_options_title"
+                app:layout_constraintTop_toBottomOf="@+id/font_root"
                 tools:ignore="UnusedAttribute" />
 
 
