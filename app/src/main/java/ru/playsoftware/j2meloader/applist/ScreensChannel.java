@@ -304,7 +304,7 @@ public class ScreensChannel implements MethodChannel.MethodCallHandler {
 						"application/octet-stream"
 				});
 			} else {
-				exportLauncher.launch("J2ME-Loader-backup-"
+				exportLauncher.launch("J2ME-backup-"
 						+ new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + ".zip");
 			}
 		} catch (ActivityNotFoundException e) {

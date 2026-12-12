@@ -29,7 +29,7 @@ class ConfigApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: bridge,
       builder: (context, _) => MaterialApp(
-        title: 'J2ME Manager',
+        title: 'J2ME',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.build(light: true),
         darkTheme: AppTheme.build(light: false, pitchBlack: bridge.pitchBlack),
@@ -50,7 +50,7 @@ class J2meApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: bridge,
       builder: (context, _) => MaterialApp(
-        title: 'J2ME Manager',
+        title: 'J2ME',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.build(light: true),
         darkTheme: AppTheme.build(light: false, pitchBlack: bridge.pitchBlack),

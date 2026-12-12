@@ -81,7 +81,7 @@ class _AboutScreenState extends State<AboutScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                _sb.s('app_name', 'J2ME Manager'),
+                                _sb.s('app_name', 'J2ME'),
                                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
                               ),
                               const SizedBox(height: 2),

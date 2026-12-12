@@ -34,7 +34,7 @@ class AppDrawer extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(28, 18, 16, 10),
                     child: Text(
-                      'J2ME Manager',
+                      'J2ME',
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
@@ -76,14 +76,13 @@ class AppDrawer extends StatelessWidget {
                     onTap: () => go(() => push(const AboutScreen())),
                   ),
                   _Row(icon: Icons.bug_report_outlined, label: bridge.s('save_log'), onTap: () => go(onSaveLog)),
-                  _Row(icon: Icons.logout_rounded, label: bridge.s('exit'), onTap: () => go(bridge.exit)),
                 ],
               ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
-                'J2ME Manager ${bridge.version}',
+                'J2ME ${bridge.version}',
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
