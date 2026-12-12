@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../bridge.dart';
 import '../widgets/settings_tile.dart';
+import 'backup_screen.dart';
+import 'profiles_screen.dart';
 
 /// App Settings (was SettingsActivity + res/xml/preferences.xml).
 class SettingsScreen extends StatelessWidget {
@@ -80,7 +82,7 @@ class SettingsScreen extends StatelessWidget {
                         icon: Icons.tune_rounded,
                         title: b.s('profiles'),
                         trailing: const _Chevron(),
-                        onTap: () => b.open('profiles'),
+                        onTap: () => _push(context, const ProfilesScreen()),
                       ),
                       SettingsTile(
                         icon: Icons.folder_outlined,
@@ -94,7 +96,7 @@ class SettingsScreen extends StatelessWidget {
                         title: b.s('pref_backup'),
                         subtitle: b.s('pref_backup_summary'),
                         trailing: const _Chevron(),
-                        onTap: () => b.open('backup'),
+                        onTap: () => _push(context, const BackupScreen()),
                       ),
                       SectionHeader(b.s('pref_category_experimental')),
                       _switch(
@@ -110,6 +112,9 @@ class SettingsScreen extends StatelessWidget {
       },
     );
   }
+
+  static void _push(BuildContext context, Widget page) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
   Widget _switch(IconData icon, String key, String title, [String? subtitle]) {
     final on = bridge.settings!.flag(key);

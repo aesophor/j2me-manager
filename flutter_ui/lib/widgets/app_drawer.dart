@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../bridge.dart';
+import '../screens/info_screens.dart';
+import '../screens/profiles_screen.dart';
+import '../screens/screens_bridge.dart';
 import '../screens/settings_screen.dart';
 
 /// Side drawer in nfile's layout: big title, small caps section labels, rounded rows.
@@ -12,6 +15,8 @@ class AppDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final navigator = Navigator.of(context);
+    void push(Widget page) => navigator.push(MaterialPageRoute<void>(builder: (_) => page));
     void go(VoidCallback action) {
       Navigator.of(context).pop();
       action();
@@ -47,7 +52,7 @@ class AppDrawer extends StatelessWidget {
                   _Row(
                     icon: Icons.tune_rounded,
                     label: bridge.s('profiles'),
-                    onTap: () => go(() => bridge.open('profiles')),
+                    onTap: () => go(() => push(const ProfilesScreen())),
                   ),
                   _Row(icon: Icons.add_rounded, label: bridge.s('install', 'Install'), onTap: () => go(bridge.install)),
                   const Padding(
@@ -67,12 +72,12 @@ class AppDrawer extends StatelessWidget {
                   _Row(
                     icon: Icons.help_outline_rounded,
                     label: bridge.s('help'),
-                    onTap: () => go(() => bridge.open('help')),
+                    onTap: () => go(() => push(TextScreen(titleKey: 'help', load: ScreensBridge.instance.help))),
                   ),
                   _Row(
                     icon: Icons.info_outline_rounded,
                     label: bridge.s('about'),
-                    onTap: () => go(() => bridge.open('about')),
+                    onTap: () => go(() => push(const AboutScreen())),
                   ),
                   _Row(icon: Icons.bug_report_outlined, label: bridge.s('save_log'), onTap: () => go(onSaveLog)),
                   _Row(icon: Icons.logout_rounded, label: bridge.s('exit'), onTap: () => go(bridge.exit)),

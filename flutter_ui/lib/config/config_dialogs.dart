@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import 'config_bridge.dart';
+import 'dpad.dart';
 
 void toast(BuildContext context, String msg) {
   ScaffoldMessenger.of(context)
@@ -47,13 +48,16 @@ Future<int?> showNumberDialog(
 
       return AlertDialog(
         title: Text(title),
-        content: TextField(
+        content: DpadField(
           controller: ctl,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(hintText: hint, suffixText: suffix),
-          onSubmitted: (_) => done(),
+          child: TextField(
+            controller: ctl,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(hintText: hint, suffixText: suffix),
+            onSubmitted: (_) => done(),
+          ),
         ),
         actions: [_actions(ctx, b, done)],
       );
@@ -103,7 +107,7 @@ class _ColorDialogState extends State<_ColorDialog> {
     if (!fromHex) _hex.text = hex6(_c);
   }
 
-  Widget _slider(String label, int shift, Color color) {
+  Widget _slider(String label, int shift, Color color, {bool autofocus = false}) {
     final v = (_c >> shift) & 0xFF;
     return Row(
       children: [
@@ -112,11 +116,14 @@ class _ColorDialogState extends State<_ColorDialog> {
           child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
         ),
         Expanded(
-          child: Slider(
-            value: v.toDouble(),
-            max: 255,
-            activeColor: color,
-            onChanged: (x) => _setColor((_c & ~(0xFF << shift)) | (x.round() << shift)),
+          child: DpadSlider(
+            Slider(
+              value: v.toDouble(),
+              max: 255,
+              autofocus: autofocus,
+              activeColor: color,
+              onChanged: (x) => _setColor((_c & ~(0xFF << shift)) | (x.round() << shift)),
+            ),
           ),
         ),
         SizedBox(width: 32, child: Text('$v', textAlign: TextAlign.end)),
@@ -148,23 +155,27 @@ class _ColorDialogState extends State<_ColorDialog> {
                   ),
                   const SizedBox(width: 16),
                   Expanded(
-                    child: TextField(
+                    child: DpadField(
                       controller: _hex,
-                      decoration: const InputDecoration(prefixText: '#'),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp('[0-9a-fA-F]')),
-                        LengthLimitingTextInputFormatter(6),
-                      ],
-                      onChanged: (t) {
-                        final v = int.tryParse(t, radix: 16);
-                        if (v != null && t.length == 6) _setColor(v, fromHex: true);
-                      },
+                      child: TextField(
+                        controller: _hex,
+                        decoration: const InputDecoration(prefixText: '#'),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp('[0-9a-fA-F]')),
+                          LengthLimitingTextInputFormatter(6),
+                        ],
+                        onChanged: (t) {
+                          final v = int.tryParse(t, radix: 16);
+                          if (v != null && t.length == 6) _setColor(v, fromHex: true);
+                        },
+                      ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
-              _slider('R', 16, Colors.red),
+              // Sliders first for the D-pad: the hex field would grab the letter keys
+              _slider('R', 16, Colors.red, autofocus: true),
               _slider('G', 8, Colors.green),
               _slider('B', 0, Colors.blue),
               const SizedBox(height: 8),
@@ -222,12 +233,15 @@ Future<List<int>?> showFontSizesDialog(BuildContext context, ConfigBridge b) {
                 for (var i = 0; i < 3; i++) ...[
                   if (i > 0) const SizedBox(width: 8),
                   Expanded(
-                    child: TextField(
+                    child: DpadField(
                       controller: ctls[i],
-                      autofocus: i == 0,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-                      decoration: InputDecoration(labelText: labels[i]),
+                      child: TextField(
+                        controller: ctls[i],
+                        autofocus: i == 0,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
+                        decoration: InputDecoration(labelText: labels[i]),
+                      ),
                     ),
                   ),
                 ],
@@ -263,6 +277,8 @@ Future<List<int>?> showFontSizesDialog(BuildContext context, ConfigBridge b) {
 
 /// Resolution presets: pick one; custom ones can be edited or deleted.
 Future<(int, int)?> showPresetsDialog(BuildContext context, ConfigBridge b) {
+  // Focus starts on the current resolution when it is in the list
+  final current = b.presets.indexOf('${b.i('ScreenWidth')} x ${b.i('ScreenHeight')}');
   return showDialog<(int, int)>(
     context: context,
     builder: (ctx) => ListenableBuilder(
@@ -279,7 +295,7 @@ Future<(int, int)?> showPresetsDialog(BuildContext context, ConfigBridge b) {
               final p = b.presets[i];
               final custom = b.customPresets.contains(p);
               return ListTile(
-                autofocus: i == 0,
+                autofocus: i == (current < 0 ? 0 : current),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 leading: Icon(custom ? Icons.bookmark_rounded : Icons.aspect_ratio_rounded, size: 20),
                 title: Text(p, style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -361,12 +377,15 @@ class _ResolutionFields extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(
-        child: TextField(
+        child: DpadField(
           controller: w,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-          decoration: InputDecoration(labelText: b.s('PREF_WIDTH')),
+          child: TextField(
+            controller: w,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+            decoration: InputDecoration(labelText: b.s('PREF_WIDTH')),
+          ),
         ),
       ),
       const Padding(
@@ -374,11 +393,14 @@ class _ResolutionFields extends StatelessWidget {
         child: Text('×', style: TextStyle(fontSize: 18)),
       ),
       Expanded(
-        child: TextField(
+        child: DpadField(
           controller: h,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-          decoration: InputDecoration(labelText: b.s('PREF_HEIGHT')),
+          child: TextField(
+            controller: h,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+            decoration: InputDecoration(labelText: b.s('PREF_HEIGHT')),
+          ),
         ),
       ),
     ],
@@ -389,6 +411,7 @@ class _ResolutionFields extends StatelessWidget {
 Future<void> showShaderTuneDialog(BuildContext context, ConfigBridge b) {
   final shader = b.shaders[b.shaderIndex];
   final values = List<double>.from(b.shaderValues ?? List.filled(4, 0));
+  final first = shader.settings.indexWhere((st) => st != null);
   return showDialog<void>(
     context: context,
     builder: (ctx) => StatefulBuilder(
@@ -410,14 +433,17 @@ Future<void> showShaderTuneDialog(BuildContext context, ConfigBridge b) {
                       Text(_fmt(values[i], st.step)),
                     ],
                   ),
-                  Slider(
-                    value: values[i].clamp(st.min, st.max),
-                    min: st.min,
-                    max: st.max,
-                    divisions: st.step > 0 && st.max > st.min
-                        ? ((st.max - st.min) / st.step).round().clamp(1, 1000)
-                        : null,
-                    onChanged: (v) => setState(() => values[i] = v),
+                  DpadSlider(
+                    Slider(
+                      value: values[i].clamp(st.min, st.max),
+                      min: st.min,
+                      max: st.max,
+                      autofocus: i == first,
+                      divisions: st.step > 0 && st.max > st.min
+                          ? ((st.max - st.min) / st.step).round().clamp(1, 1000)
+                          : null,
+                      onChanged: (v) => setState(() => values[i] = v),
+                    ),
                   ),
                 ],
             ],
@@ -457,6 +483,7 @@ String _fmt(double v, double step) {
 Future<String?> showCharsetDialog(BuildContext context, ConfigBridge b) async {
   final all = await b.charsets();
   if (!context.mounted) return null;
+  final search = TextEditingController();
   return showDialog<String>(
     context: context,
     builder: (ctx) {
@@ -472,13 +499,17 @@ Future<String?> showCharsetDialog(BuildContext context, ConfigBridge b) async {
               height: 420,
               child: Column(
                 children: [
-                  TextField(
-                    autofocus: true,
-                    decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'UTF-8'),
-                    onChanged: (t) => setState(() => filter = t.trim().toLowerCase()),
-                    onSubmitted: (_) {
-                      if (list.isNotEmpty) Navigator.pop(ctx, list.first);
-                    },
+                  DpadField(
+                    controller: search,
+                    child: TextField(
+                      controller: search,
+                      autofocus: true,
+                      decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'UTF-8'),
+                      onChanged: (t) => setState(() => filter = t.trim().toLowerCase()),
+                      onSubmitted: (_) {
+                        if (list.isNotEmpty) Navigator.pop(ctx, list.first);
+                      },
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Expanded(
@@ -596,11 +627,14 @@ Future<void> showSaveProfileDialog(BuildContext context, ConfigBridge b) async {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
+              DpadField(
                 controller: name,
-                autofocus: true,
-                decoration: InputDecoration(hintText: b.title),
-                onSubmitted: (_) => Navigator.pop(ctx, true),
+                child: TextField(
+                  controller: name,
+                  autofocus: true,
+                  decoration: InputDecoration(hintText: b.title),
+                  onSubmitted: (_) => Navigator.pop(ctx, true),
+                ),
               ),
               const SizedBox(height: 8),
               CheckboxListTile(

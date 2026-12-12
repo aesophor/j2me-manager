@@ -1,60 +1,228 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
 
-    <style name="AppTheme" parent="Theme.AppCompat.DayNight.DarkActionBar">
-        <item name="colorPrimary">@color/primary</item>
+    <!--
+      Native screens (game activity, LCDUI, keyboard editor, file picker, dialogs, menus) restyled
+      to match the Flutter UI in flutter_ui/lib/theme.dart. Colors are in colors.xml.
+    -->
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight">
+        <item name="colorPrimary">?attr/appBarColor</item>
         <item name="colorPrimaryDark">@color/primary_dark</item>
         <item name="colorAccent">@color/accent</item>
+        <item name="colorControlNormal">@color/text_secondary</item>
+        <!-- Ripples, and resolved by CompoundListAdapter as a resource: keep it a @color -->
+        <item name="colorControlHighlight">@color/pressed_fill</item>
+        <item name="colorButtonNormal">@color/accent</item>
         <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
         <item name="android:colorBackground">@color/background</item>
         <item name="android:windowBackground">?android:colorBackground</item>
-        <item name="buttonStyle">@style/ButtonStyle</item>
-        <item name="bg_config_card">@drawable/bg_config_card</item>
-        <item name="textColorPrimary">@color/text_primary</item>
-        <item name="textColorSecondary">@color/text_secondary</item>
+        <item name="colorBackgroundFloating">?attr/appDialogColor</item>
+        <item name="android:textColorPrimary">@color/app_text_primary</item>
+        <item name="android:textColorSecondary">@color/app_text_secondary</item>
+        <item name="android:textColorHint">@color/outline</item>
+        <item name="android:textColorLink">@color/accent</item>
+        <item name="android:textColorHighlight">@color/pressed_fill</item>
+        <item name="textColorAlertDialogListItem">@color/app_text_primary</item>
         <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+
+        <!-- Surfaces; ThemeOverlay.App.Dark swaps them for the black background option -->
+        <item name="appBarColor">@color/surface_bar</item>
+        <item name="appCardColor">@color/surface_card</item>
+        <item name="appDialogColor">@color/surface_dialog</item>
+        <item name="appPopupColor">@color/surface_popup</item>
+
+        <!-- Action bar (keyboard layout editor) -->
+        <item name="actionBarStyle">@style/Widget.App.ActionBar</item>
+        <item name="actionBarTheme">@style/ThemeOverlay.App.ActionBar</item>
+        <item name="actionBarPopupTheme">@style/ThemeOverlay.App.Popup</item>
+        <item name="actionMenuTextColor">@color/app_accent_text</item>
+        <item name="actionMenuTextAppearance">@style/TextAppearance.App.ActionMenu</item>
+        <item name="toolbarStyle">@style/Widget.App.Toolbar</item>
+
+        <!-- Popup / overflow menus and drop-downs -->
+        <item name="popupMenuStyle">@style/Widget.App.PopupMenu</item>
+        <item name="actionOverflowMenuStyle">@style/Widget.App.PopupMenu.Overflow</item>
+        <item name="listPopupWindowStyle">@style/Widget.App.ListPopupWindow</item>
+        <item name="android:listPopupWindowStyle">@style/Widget.App.ListPopupWindow</item>
+        <item name="dropDownListViewStyle">@style/Widget.App.DropDownListView</item>
+        <item name="android:dropDownListViewStyle">@style/Widget.App.DropDownListView</item>
+        <item name="dropdownListPreferredItemHeight">44dp</item>
+        <item name="textAppearancePopupMenuHeader">@style/PopupMenuTextAppearanceHeader</item>
+        <item name="textAppearanceSmallPopupMenu">@style/PopupMenuTextAppearanceSmall</item>
+        <item name="textAppearanceLargePopupMenu">@style/PopupMenuTextAppearanceLarge</item>
+        <item name="spinnerStyle">@style/Widget.App.Spinner</item>
+        <item name="android:spinnerStyle">@style/Widget.App.Spinner</item>
+
+        <!-- Lists: rounded rows with a clearly visible focus ring for the D-pad -->
+        <item name="android:listViewStyle">@style/Widget.App.ListView</item>
+        <item name="listChoiceBackgroundIndicator">@drawable/bg_list_item</item>
+        <item name="android:listChoiceBackgroundIndicator">@drawable/bg_list_item</item>
+
+        <!-- Dialogs -->
+        <item name="alertDialogTheme">@style/ThemeOverlay.App.Dialog.Alert</item>
+        <item name="dialogCornerRadius">@dimen/radius_dialog</item>
+
+        <!-- Buttons and text fields -->
+        <item name="buttonStyle">@style/ButtonStyle</item>
+        <item name="borderlessButtonStyle">@style/Widget.App.TextButton</item>
+        <item name="buttonBarButtonStyle">@style/Widget.App.TextButton.Dialog</item>
+        <item name="editTextStyle">@style/Widget.App.EditText</item>
+        <item name="android:editTextStyle">@style/Widget.App.EditText</item>
     </style>
 
-    <!-- ConfigActivity: no action bar, its settings screen is Flutter -->
+    <!-- MainActivity / ConfigActivity: no action bar, their screens are Flutter -->
     <style name="AppTheme.Launch">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
     </style>
 
+    <!-- MainActivity and MicroActivity (which brings its own Toolbar) -->
     <style name="AppTheme.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
-        <item name="actionOverflowMenuStyle">@style/Widget.AppTheme.OverflowMenu</item>
-        <item name="textAppearancePopupMenuHeader">@style/PopupMenuTextAppearanceHeader</item>
-        <item name="textAppearanceSmallPopupMenu">@style/PopupMenuTextAppearanceSmall</item>
-        <item name="textAppearanceLargePopupMenu">@style/PopupMenuTextAppearanceLarge</item>
     </style>
 
-    <style name="Widget.AppTheme.OverflowMenu" parent="Widget.AppCompat.Light.PopupMenu.Overflow">
-        <item name="android:popupBackground">@color/background</item>
+    <!-- Bar colors and title of the Flutter AppBar: flat, semi-bold title -->
+    <style name="Widget.App.ActionBar" parent="Widget.AppCompat.ActionBar.Solid">
+        <item name="background">?attr/appBarColor</item>
+        <item name="backgroundStacked">?attr/appBarColor</item>
+        <item name="backgroundSplit">?attr/appBarColor</item>
+        <item name="elevation">0dp</item>
+        <item name="titleTextStyle">@style/TextAppearance.App.Title</item>
+    </style>
+
+    <style name="Widget.App.Toolbar" parent="Widget.AppCompat.Toolbar">
+        <item name="titleTextAppearance">@style/TextAppearance.App.Title</item>
+    </style>
+
+    <!-- Theme of the bar itself: title and icon colors -->
+    <style name="ThemeOverlay.App.ActionBar" parent="ThemeOverlay.AppCompat.ActionBar">
+        <item name="android:textColorPrimary">@color/text_title</item>
+        <item name="colorControlNormal">@color/icon</item>
+        <item name="actionMenuTextColor">@color/app_accent_text</item>
+    </style>
+
+    <!-- Popups opened from a bar: undo the bar's title color -->
+    <style name="ThemeOverlay.App.Popup" parent="">
+        <item name="android:textColorPrimary">@color/app_text_primary</item>
+        <item name="android:textColorSecondary">@color/app_text_secondary</item>
+        <item name="colorControlNormal">@color/text_secondary</item>
+    </style>
+
+    <style name="TextAppearance.App.Title" parent="TextAppearance.AppCompat.Widget.ActionBar.Title">
+        <item name="android:textSize">20sp</item>
+        <item name="android:textColor">@color/text_title</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textFontWeight" tools:targetApi="p">600</item>
+    </style>
+
+    <style name="TextAppearance.App.ActionMenu" parent="TextAppearance.AppCompat.Widget.ActionBar.Menu">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textFontWeight" tools:targetApi="p">600</item>
+    </style>
+
+    <style name="Widget.App.PopupMenu" parent="Widget.AppCompat.PopupMenu">
+        <item name="android:popupBackground">@drawable/bg_popup</item>
+        <item name="android:popupElevation">8dp</item>
+        <item name="android:dropDownVerticalOffset">4dp</item>
         <item name="overlapAnchor">false</item>
     </style>
 
+    <style name="Widget.App.PopupMenu.Overflow" parent="Widget.AppCompat.PopupMenu.Overflow">
+        <item name="android:popupBackground">@drawable/bg_popup</item>
+        <item name="android:popupElevation">8dp</item>
+        <item name="android:dropDownVerticalOffset">4dp</item>
+        <item name="overlapAnchor">false</item>
+    </style>
+
+    <style name="Widget.App.ListPopupWindow" parent="Widget.AppCompat.ListPopupWindow">
+        <item name="android:popupBackground">@drawable/bg_popup</item>
+        <item name="android:popupElevation">8dp</item>
+    </style>
+
+    <style name="Widget.App.DropDownListView" parent="Widget.AppCompat.ListView.DropDown">
+        <item name="android:listSelector">@drawable/bg_list_item</item>
+        <item name="android:divider">@null</item>
+        <item name="android:dividerHeight">0dp</item>
+    </style>
+
+    <style name="Widget.App.ListView" parent="Widget.AppCompat.ListView">
+        <item name="android:listSelector">@drawable/bg_list_item</item>
+        <item name="android:drawSelectorOnTop">false</item>
+        <item name="android:divider">@null</item>
+        <item name="android:dividerHeight">0dp</item>
+    </style>
+
+    <style name="Widget.App.Spinner" parent="Widget.AppCompat.Spinner">
+        <item name="android:background">@drawable/bg_spinner</item>
+        <item name="android:popupBackground">@drawable/bg_popup</item>
+        <item name="android:popupElevation">8dp</item>
+        <item name="android:dropDownVerticalOffset">4dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">36dp</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+
+    <!-- Menu item labels: medium weight, like ContextMenu.labelStyle -->
     <style name="PopupMenuTextAppearanceHeader" parent="TextAppearance.AppCompat.Widget.PopupMenu.Header">
-        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textColor">@color/text_secondary</item>
     </style>
 
     <style name="PopupMenuTextAppearanceSmall" parent="TextAppearance.AppCompat.Widget.PopupMenu.Small">
-        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textColor">@color/app_text_primary</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
     <style name="PopupMenuTextAppearanceLarge" parent="TextAppearance.AppCompat.Widget.PopupMenu.Large">
-        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textColor">@color/app_text_primary</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
-    <style name="FilePickerTheme" parent="Theme.AppCompat.DayNight.DialogWhenLarge">
-        <item name="colorPrimary">@color/primary</item>
-        <item name="colorPrimaryDark">@color/primary_dark</item>
-        <item name="colorAccent">@color/file_picker_accent</item>
-        <item name="android:colorBackground">@color/background</item>
-        <item name="android:windowBackground">@color/background</item>
-        <item name="nnf_toolbarTheme">@style/ThemeOverlay.AppCompat.Dark.ActionBar</item>
-        <item name="alertDialogTheme">@style/FilePickerAlertDialogTheme</item>
+    <!--
+      AlertDialog: an overlay rather than a full dialog theme, so the activity's colors, the black
+      background option and the widget styles above carry over into dialogs.
+    -->
+    <style name="ThemeOverlay.App.Dialog.Alert" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
+        <item name="android:colorBackground">?attr/appDialogColor</item>
+        <item name="android:windowTitleStyle">@style/DialogWindowTitle.App</item>
+        <item name="buttonBarButtonStyle">@style/Widget.App.TextButton.Dialog</item>
+    </style>
+
+    <style name="DialogWindowTitle.App" parent="RtlOverlay.DialogWindowTitle.AppCompat">
+        <item name="android:textAppearance">@style/TextAppearance.App.DialogTitle</item>
+    </style>
+
+    <style name="TextAppearance.App.DialogTitle" parent="TextAppearance.AppCompat.Title">
+        <item name="android:textColor">@color/app_text_primary</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textFontWeight" tools:targetApi="p">600</item>
+    </style>
+
+    <!-- ACRA crash dialog: a plain Activity with a framework AlertDialog, in its own process -->
+    <style name="Theme.App.CrashDialog" parent="Theme.AppCompat.DayNight.Dialog">
+        <item name="colorAccent">@color/accent</item>
+        <item name="android:alertDialogTheme">@style/Theme.App.CrashDialog.Alert</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+    </style>
+
+    <style name="Theme.App.CrashDialog.Alert" parent="Theme.AppCompat.DayNight.Dialog.Alert">
+        <item name="colorAccent">@color/accent</item>
+        <item name="appDialogColor">@color/surface_dialog</item>
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
+        <item name="android:windowTitleStyle">@style/DialogWindowTitle.App</item>
+        <item name="android:buttonBarButtonStyle">@style/Widget.App.TextButton.Dialog</item>
+        <item name="android:textColorPrimary">@color/app_text_primary</item>
+        <item name="android:textColorSecondary">@color/app_text_secondary</item>
+        <item name="android:editTextStyle">@style/Widget.App.EditText</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+    </style>
+
+    <style name="FilePickerTheme" parent="AppTheme">
+        <item name="nnf_toolbarTheme">@style/ThemeOverlay.App.ActionBar</item>
         <item name="nnf_separator_color">@color/nnf_separator_color</item>
         <item name="nnf_save_icon_color">?attr/colorAccent</item>
         <item name="nnf_dir_icon_color">?attr/colorAccent</item>
@@ -62,52 +230,75 @@
         <!-- These are important. Handled by toolbar. -->
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
-        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
     </style>
 
-    <style name="FilePickerAlertDialogTheme" parent="Theme.AppCompat.DayNight.Dialog.Alert">
-        <item name="colorAccent">@color/file_picker_accent</item>
-        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+    <!-- Filled text field (inputDecorationTheme): no underline, rounded, 2dp accent border on focus -->
+    <style name="Widget.App.EditText" parent="Widget.AppCompat.EditText">
+        <item name="android:background">@drawable/bg_edit_text</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:paddingRight">16dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
+        <item name="android:textColor">@color/app_text_primary</item>
+        <item name="android:textColorHint">@color/outline</item>
     </style>
 
-    <style name="ConfigTitleTextStyle">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">40dp</item>
-        <item name="android:textSize">18sp</item>
-        <item name="android:textColor">?attr/textColorPrimary</item>
-        <item name="android:gravity">center</item>
-    </style>
-
-    <style name="SwitchStyle">
-        <item name="android:textSize">15sp</item>
-        <item name="android:textColor">?textColorSecondary</item>
-        <item name="android:minHeight">40dp</item>
-    </style>
-
-    <style name="EditTextStyle">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:minHeight">38dp</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:textSize">16sp</item>
-        <item name="android:textColorHint">#b0b0b0</item>
-        <item name="android:textColor">?attr/textColorPrimary</item>
-    </style>
-
+    <!-- Filled button (FilledButton): accent, 12dp radius, flat -->
     <style name="ButtonStyle" parent="Widget.AppCompat.Button.Colored">
         <item name="android:minHeight">38dp</item>
-        <item name="android:paddingLeft">6dp</item>
-        <item name="android:paddingRight">6dp</item>
-        <item name="android:elevation" >1dp</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:elevation">0dp</item>
+        <item name="android:stateListAnimator">@null</item>
         <item name="android:background">@drawable/bg_button</item>
+        <item name="android:textColor">@color/app_on_accent</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
-    <style name="ImageButtonStyle" parent="Widget.AppCompat.ImageButton">
-        <item name="android:minHeight">38dp</item>
-        <item name="android:background">@android:color/transparent</item>
-        <item name="android:tint">?colorAccent</item>
+    <!-- Text button (TextButton): accent label, 12dp radius highlight -->
+    <style name="Widget.App.TextButton" parent="Widget.AppCompat.Button.Borderless.Colored">
+        <item name="android:background">@drawable/bg_text_button</item>
+        <item name="android:textColor">@color/app_accent_text</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
     </style>
 
-    <style name="TextViewVendor" parent="Widget.AppCompat.TextView" >
+    <style name="Widget.App.TextButton.Dialog" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:background">@drawable/bg_text_button</item>
+        <item name="android:textColor">@color/app_accent_text</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
     </style>
+
+    <!-- Soft keys under LCDUI screens -->
+    <style name="Widget.App.SoftKey" parent="Widget.App.TextButton">
+        <item name="android:minHeight">44dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <!-- LCDUI Item label: Form item titles, semi-bold like the Flutter tiles -->
+    <style name="TextAppearance.App.ItemLabel" parent="TextAppearance.AppCompat.Medium">
+        <item name="android:textColor">@color/app_text_primary</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textFontWeight" tools:targetApi="p">600</item>
+    </style>
+
+    <!-- LCDUI StringItem in BUTTON mode: small text that reads on the accent fill -->
+    <style name="TextAppearance.App.Small.OnAccent" parent="TextAppearance.AppCompat.Small">
+        <item name="android:textColor">@color/app_on_accent</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <!-- No black background in light mode (the Flutter UI ignores it there too) -->
+    <style name="ThemeOverlay.App.Dark" parent="" />
 
 </resources>

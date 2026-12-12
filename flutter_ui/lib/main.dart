@@ -4,6 +4,7 @@ import 'bridge.dart';
 import 'config/config_bridge.dart';
 import 'config/config_screen.dart';
 import 'home_screen.dart';
+import 'installer/hosted_dialog.dart';
 import 'theme.dart';
 import 'window_frame.dart';
 
@@ -55,7 +56,11 @@ class J2meApp extends StatelessWidget {
         darkTheme: AppTheme.build(light: false, pitchBlack: bridge.pitchBlack),
         themeMode: ThemeMode.system,
         builder: (context, child) => WindowFrame(child: child!),
-        home: HomeScreen(bridge: bridge),
+        // Installer and startup dialogs, decided in Java
+        home: DialogHost(
+          channels: const ['j2me/installer', 'j2me/startup'],
+          child: HomeScreen(bridge: bridge),
+        ),
       ),
     );
   }

@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- "Black background" option: the pitchBlack surfaces of flutter_ui/lib/theme.dart -->
     <style name="ThemeOverlay.App.Dark" parent="">
         <item name="colorSurface">@android:color/black</item>
+        <item name="colorPrimary">@android:color/black</item>
         <item name="android:colorBackground">@android:color/black</item>
         <item name="android:windowBackground">@android:color/black</item>
+        <item name="appBarColor">@android:color/black</item>
+        <item name="appCardColor">#151617</item>
+        <item name="appDialogColor">#000102</item>
+        <item name="appPopupColor">#0F1010</item>
     </style>
 </resources>

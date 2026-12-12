@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Selected row of an implicit LCDUI List; the list selector draws the focus ring over it -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="4dp" android:insetRight="4dp" android:insetTop="2dp" android:insetBottom="2dp">
+    <shape android:shape="rectangle">
+        <corners android:radius="@dimen/radius_item" />
+        <solid android:color="@color/pressed_fill" />
+    </shape>
+</inset>

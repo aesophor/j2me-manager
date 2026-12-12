@@ -25,6 +25,33 @@ class ShaderSetting {
       step = (m['step'] as num).toDouble();
 }
 
+/// One entry of the key map: Android key code (or KeyMapper axis code) -> J2ME key.
+class KeyBinding {
+  final int android, j2me;
+
+  /// KeyEvent.keyCodeToString, e.g. KEYCODE_DPAD_UP.
+  final String name;
+
+  KeyBinding.fromMap(Map<Object?, Object?> m)
+    : android = m['android'] as int,
+      j2me = m['j2me'] as int,
+      name = m['name'] as String;
+
+  /// Short form for the keypad: "DPAD UP" instead of "KEYCODE_DPAD_UP".
+  String get shortName => name.replaceFirst('KEYCODE_', '').replaceAll('_', ' ');
+}
+
+/// A J2ME key code of the Custom layout.
+class KeyCodeEntry {
+  final String label;
+  final int def, value;
+
+  KeyCodeEntry.fromMap(Map<Object?, Object?> m)
+    : label = m['label'] as String,
+      def = m['def'] as int,
+      value = m['value'] as int;
+}
+
 class ProfileEntry {
   final String name;
   final bool hasConfig, hasKeyboard, isDefault;
@@ -60,9 +87,19 @@ class ConfigBridge extends ChangeNotifier {
   /// Bumped on every reload from Java, so text fields pick up the new values.
   int generation = 0;
 
+  /// Set by the key mapping page while it is open: the captured key's new map, or null when
+  /// the capture was cancelled (Back, app paused).
+  void Function(List<KeyBinding>? mappings)? onKeyCaptured;
+
   ConfigBridge() {
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'reload') await load();
+      switch (call.method) {
+        case 'reload':
+          await load();
+        case 'keyCaptured':
+          final args = call.arguments as List<Object?>?;
+          onKeyCaptured?.call(args == null ? null : _bindings(args));
+      }
       return null;
     });
     load();
@@ -110,6 +147,9 @@ class ConfigBridge extends ChangeNotifier {
   }
 
   String s(String key, [String? fallback]) => _strings[key] ?? fallback ?? key;
+
+  /// [s] with its Android %1$s / %1$d placeholder filled.
+  String sf(String key, Object arg) => s(key).replaceAll(RegExp(r'%1\$[sd]'), '$arg');
   List<String> array(String key) => arrays[key] ?? const [];
 
   int i(String key) => (model[key] as num?)?.toInt() ?? 0;
@@ -196,6 +236,46 @@ class ConfigBridge extends ChangeNotifier {
     if (r != null) _applyPresets(r);
     notifyListeners();
   }
+
+  // ---- Key mapping page
+
+  static List<KeyBinding> _bindings(List<Object?> list) =>
+      list.map((e) => KeyBinding.fromMap(e as Map<Object?, Object?>)).toList();
+
+  Future<List<KeyBinding>> keyMappings() async => _bindings(await _call<List<Object?>>('keyMappings') ?? const []);
+
+  /// Arms (or with null disarms) the native capture: the next hardware key is bound to [j2meKey]
+  /// and reported through [onKeyCaptured].
+  Future<void> captureKey(int? j2meKey) => _call('captureKey', {'key': j2meKey});
+
+  Future<List<KeyBinding>> clearKey(int j2meKey) async =>
+      _bindings(await _call<List<Object?>>('clearKey', {'key': j2meKey}) ?? const []);
+
+  Future<List<KeyBinding>> resetKeyMappings() async =>
+      _bindings(await _call<List<Object?>>('resetKeyMappings') ?? const []);
+
+  // ---- Key code page
+
+  Future<List<KeyCodeEntry>> keyCodes() async => ((await _call<List<Object?>>('keyCodes')) ?? const [])
+      .map((e) => KeyCodeEntry.fromMap(e as Map<Object?, Object?>))
+      .toList();
+
+  /// Saves the typed codes (empty = default); null when saved, else the first bad field.
+  Future<(int, String)?> setKeyCodes(List<String> values) async {
+    final r = await _call<Map<Object?, Object?>>('setKeyCodes', {'values': values});
+    return r == null ? null : (r['index'] as int, r['message'] as String);
+  }
+
+  // ---- Shader / soundbank browser ('shaders' or 'soundbanks')
+
+  Future<List<String>> files(String type) async =>
+      ((await _call<List<Object?>>('files', {'type': type})) ?? const []).cast<String>();
+
+  Future<bool> deleteFile(String type, String name) async =>
+      (await _call<bool>('deleteFile', {'type': type, 'name': name})) ?? false;
+
+  /// Opens the system picker and copies the picked files: 'ok', 'cancel', 'error' or 'noPicker'.
+  Future<String> importFiles(String type) async => (await _call<String>('importFiles', {'type': type})) ?? 'error';
 
   Future<String> _presetCall(String method, Map<String, Object?> args) async {
     final r = await _call<Map<Object?, Object?>>(method, args);

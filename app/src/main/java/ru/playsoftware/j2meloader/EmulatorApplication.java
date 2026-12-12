@@ -73,7 +73,7 @@ public class EmulatorApplication extends Application {
 						.withTitle(getString(R.string.crash_dialog_title))
 						.withText(getString(R.string.crash_dialog_message))
 						.withPositiveButtonText(getString(R.string.report_crash))
-						.withResTheme(androidx.appcompat.R.style.Theme_AppCompat_DayNight_Dialog)
+						.withResTheme(R.style.Theme_App_CrashDialog)
 						.withEnabled(true)
 						.build()
 				));

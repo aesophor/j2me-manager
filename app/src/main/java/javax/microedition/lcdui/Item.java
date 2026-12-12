@@ -33,6 +33,8 @@ import javax.microedition.lcdui.event.CommandActionEvent;
 import javax.microedition.lcdui.event.SimpleEvent;
 import javax.microedition.util.ContextHolder;
 
+import ru.playsoftware.j2meloader.R;
+
 public abstract class Item implements View.OnCreateContextMenuListener {
 	public static final int PLAIN = 0;
 	public static final int HYPERLINK = 1;
@@ -190,7 +192,7 @@ public abstract class Item implements View.OnCreateContextMenuListener {
 			layout.setOrientation(LinearLayout.VERTICAL);
 
 			labelview = new AppCompatTextView(context);
-			labelview.setTextAppearance(context, android.R.style.TextAppearance_Medium);
+			labelview.setTextAppearance(context, R.style.TextAppearance_App_ItemLabel);
 			labelview.setText(label);
 
 			if (label != null) {

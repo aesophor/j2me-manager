@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <dimen name="height_config_row">40dp</dimen>
+    <!-- Corner radii of the Flutter UI (flutter_ui/lib/theme.dart) -->
+    <dimen name="radius_button">12dp</dimen>
+    <dimen name="radius_item">12dp</dimen>
+    <dimen name="radius_field">14dp</dimen>
+    <dimen name="radius_card">16dp</dimen>
+    <dimen name="radius_popup">16dp</dimen>
+    <dimen name="radius_dialog">28dp</dimen>
+    <dimen name="focus_ring_width">2dp</dimen>
 </resources>

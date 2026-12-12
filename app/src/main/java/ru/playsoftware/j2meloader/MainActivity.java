@@ -29,12 +29,13 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.Nullable;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.appcompat.app.AlertDialog;
 import androidx.core.app.ActivityCompat;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.preference.PreferenceManager;
 
 import java.io.File;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import io.flutter.embedding.android.FlutterFragment;
@@ -42,12 +43,14 @@ import io.flutter.embedding.android.RenderMode;
 import io.flutter.embedding.engine.FlutterEngine;
 import ru.playsoftware.j2meloader.applist.AppListModel;
 import ru.playsoftware.j2meloader.applist.FlutterBridge;
+import ru.playsoftware.j2meloader.applist.ScreensChannel;
 import ru.playsoftware.j2meloader.base.BaseActivity;
 import ru.playsoftware.j2meloader.base.FlutterEngines;
+import ru.playsoftware.j2meloader.base.HostedDialog;
 import ru.playsoftware.j2meloader.config.Config;
 import ru.playsoftware.j2meloader.util.FileUtils;
 import ru.playsoftware.j2meloader.util.PickDirResultContract;
-import ru.woesss.j2me.installer.InstallerDialog;
+import ru.woesss.j2me.installer.InstallerChannel;
 
 import static ru.playsoftware.j2meloader.util.Constants.PREF_EMULATOR_DIR;
 import static ru.playsoftware.j2meloader.util.Constants.PREF_STORAGE_WARNING_SHOWN;
@@ -69,6 +72,9 @@ public class MainActivity extends BaseActivity {
 	private SharedPreferences preferences;
 	private AppListModel appListModel;
 	private FlutterBridge bridge;
+	/** Storage permission and work dir dialogs, drawn by Flutter. */
+	private HostedDialog startupDialog;
+	private ScreensChannel screens;
 	private FlutterFragment flutterFragment;
 
 	@Override
@@ -90,6 +96,11 @@ public class MainActivity extends BaseActivity {
 		}
 		bridge = new FlutterBridge(this, uri);
 		bridge.attach(engine);
+		InstallerChannel.get(this).attach(this, engine);
+		startupDialog = new HostedDialog("j2me/startup");
+		startupDialog.attach(engine.getDartExecutor().getBinaryMessenger());
+		screens = new ScreensChannel(this);
+		screens.attach(engine);
 		FlutterEngines.bindWindow(this, engine);
 		flutterFragment = (FlutterFragment) getSupportFragmentManager().findFragmentByTag(TAG_FLUTTER);
 		if (flutterFragment == null) {
@@ -108,7 +119,6 @@ public class MainActivity extends BaseActivity {
 		boolean warningShown = preferences.getBoolean(PREF_STORAGE_WARNING_SHOWN, false);
 		if (!FileUtils.isExternalStorageLegacy() && !warningShown) {
 			showScopedStorageDialog();
-			preferences.edit().putBoolean(PREF_STORAGE_WARNING_SHOWN, true).apply();
 		}
 		setVolumeControlStream(AudioManager.STREAM_MUSIC);
 	}
@@ -129,28 +139,30 @@ public class MainActivity extends BaseActivity {
 		alertCreateDir();
 	}
 
+	/** Some button labels are lower case in the resources (native dialogs drew them in caps). */
+	private String label(int resId) {
+		String s = getString(resId);
+		return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(Locale.getDefault()) + s.substring(1);
+	}
+
 	private void alertDirCannotCreate(String emulatorDir) {
-		new AlertDialog.Builder(this)
-				.setTitle(R.string.error)
-				.setCancelable(false)
-				.setMessage(getString(R.string.create_apps_dir_failed, emulatorDir))
-				.setNegativeButton(R.string.exit, (d, w) -> finish())
-				.setPositiveButton(R.string.choose, (d, w) -> openDirLauncher.launch(null))
-				.show();
+		startupDialog.show(new HostedDialog.Spec().symbol("error")
+				.title(getString(R.string.error))
+				.message(getString(R.string.create_apps_dir_failed, emulatorDir))
+				.button("exit", label(R.string.exit), HostedDialog.TEXT, this::finish)
+				.button("choose", label(R.string.choose), HostedDialog.PRIMARY, () -> openDirLauncher.launch(null)));
 	}
 
 	private void onPermissionResult(Map<String, Boolean> status) {
 		if (!status.containsValue(false)) {
 			checkAndCreateDirs();
 		} else if (ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
-			new AlertDialog.Builder(this)
-					.setTitle(android.R.string.dialog_alert_title)
-					.setCancelable(false)
-					.setMessage(R.string.permission_request_failed)
-					.setNegativeButton(R.string.retry, (d, w) ->
-							permissionsLauncher.launch(STORAGE_PERMISSIONS))
-					.setPositiveButton(R.string.exit, (d, w) -> finish())
-					.show();
+			startupDialog.show(new HostedDialog.Spec().symbol("warning")
+					.title(getString(android.R.string.dialog_alert_title))
+					.message(getString(R.string.permission_request_failed))
+					.button("exit", label(R.string.exit), HostedDialog.TEXT, this::finish)
+					.button("retry", label(R.string.retry), HostedDialog.PRIMARY,
+							() -> permissionsLauncher.launch(STORAGE_PERMISSIONS)));
 		} else {
 			Toast.makeText(this, R.string.permission_request_failed, Toast.LENGTH_SHORT).show();
 			finish();
@@ -159,12 +171,12 @@ public class MainActivity extends BaseActivity {
 
 	private void showScopedStorageDialog() {
 		String message = getString(R.string.scoped_storage_warning) + Config.getEmulatorDir();
-		new AlertDialog.Builder(this)
-				.setTitle(R.string.warning)
-				.setCancelable(false)
-				.setMessage(message)
-				.setPositiveButton(android.R.string.ok, null)
-				.show();
+		// Marked as seen only on OK, so a recreated activity shows it again
+		startupDialog.show(new HostedDialog.Spec().symbol("warning")
+				.title(getString(R.string.warning))
+				.message(message)
+				.button("ok", label(android.R.string.ok), HostedDialog.PRIMARY, () ->
+						preferences.edit().putBoolean(PREF_STORAGE_WARNING_SHOWN, true).apply()));
 	}
 
 	private void onPickDirResult(Uri uri) {
@@ -180,14 +192,13 @@ public class MainActivity extends BaseActivity {
 		String emulatorDir = Config.getEmulatorDir();
 		String lblChange = getString(R.string.change);
 		String msg = getString(R.string.alert_msg_workdir_not_exists, emulatorDir, lblChange);
-		new AlertDialog.Builder(this)
-				.setTitle(android.R.string.dialog_alert_title)
-				.setCancelable(false)
-				.setMessage(msg)
-				.setPositiveButton(R.string.create, (d, w) -> applyWorkDir(new File(emulatorDir)))
-				.setNeutralButton(lblChange, (d, w) -> openDirLauncher.launch(emulatorDir))
-				.setNegativeButton(R.string.exit, (d, w) -> finish())
-				.show();
+		startupDialog.show(new HostedDialog.Spec().symbol("folder")
+				.title(getString(android.R.string.dialog_alert_title))
+				.message(msg)
+				.button("exit", label(R.string.exit), HostedDialog.TEXT, this::finish)
+				.button("change", lblChange, HostedDialog.TEXT, () -> openDirLauncher.launch(emulatorDir))
+				.button("create", label(R.string.create), HostedDialog.PRIMARY,
+						() -> applyWorkDir(new File(emulatorDir))));
 	}
 
 	private void applyWorkDir(File file) {
@@ -206,6 +217,9 @@ public class MainActivity extends BaseActivity {
 	@Override
 	protected void onDestroy() {
 		bridge.detach();
+		startupDialog.detach();
+		InstallerChannel.get(this).detach(this);
+		screens.detach();
 		super.onDestroy();
 	}
 
@@ -233,7 +247,7 @@ public class MainActivity extends BaseActivity {
 		flutterFragment.onNewIntent(intent);
 		Uri uri = intent.getData();
 		if (uri != null) {
-			InstallerDialog.newInstance(uri).show(getSupportFragmentManager(), "installer");
+			InstallerChannel.get(this).install(List.of(uri));
 		}
 	}
 }

@@ -33,6 +33,8 @@ import androidx.appcompat.widget.AppCompatEditText;
 
 import javax.microedition.lcdui.event.SimpleEvent;
 
+import ru.playsoftware.j2meloader.R;
+
 class TextFieldImpl {
 	private EditText textview;
 
@@ -210,6 +212,12 @@ class TextFieldImpl {
 				textview.setLayoutParams(new LinearLayout.LayoutParams(
 						LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 				textview.setGravity(Gravity.TOP);
+				// Full-screen TextBox: inset the rounded field from the screen edges
+				textview.setBackgroundResource(R.drawable.bg_edit_text_screen);
+				float density = context.getResources().getDisplayMetrics().density;
+				int padH = Math.round(24 * density);
+				int padV = Math.round(20 * density);
+				textview.setPadding(padH, padV, padH, padV);
 			}
 		}
 		return textview;

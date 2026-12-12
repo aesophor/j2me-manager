@@ -23,10 +23,10 @@
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="?attr/colorPrimary"
+            android:background="?attr/appBarColor"
             android:descendantFocusability="blocksDescendants"
-            android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar"
-            app:popupTheme="@style/ThemeOverlay.AppCompat.Light"
+            android:theme="@style/ThemeOverlay.App.ActionBar"
+            app:popupTheme="@style/ThemeOverlay.App.Popup"
             tools:title="MIDlet Title" />
 
         <FrameLayout

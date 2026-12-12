@@ -70,28 +70,26 @@ import ru.playsoftware.j2meloader.R;
 import ru.playsoftware.j2meloader.appsdb.AppRepository;
 import ru.playsoftware.j2meloader.config.Config;
 import ru.playsoftware.j2meloader.config.ConfigActivity;
-import ru.playsoftware.j2meloader.config.ProfilesActivity;
-import ru.playsoftware.j2meloader.info.AboutDialogFragment;
-import ru.playsoftware.j2meloader.info.HelpDialogFragment;
-import ru.playsoftware.j2meloader.settings.BackupActivity;
 import ru.playsoftware.j2meloader.util.Constants;
 import ru.playsoftware.j2meloader.util.PickDirResultContract;
 import ru.playsoftware.j2meloader.util.AppUtils;
 import ru.playsoftware.j2meloader.util.FileUtils;
 import ru.playsoftware.j2meloader.util.LogUtils;
-import ru.woesss.j2me.installer.BatchInstallerDialog;
-import ru.woesss.j2me.installer.InstallerDialog;
+import ru.woesss.j2me.installer.InstallerChannel;
 
 /**
  * Serves the Flutter launcher UI (flutter_ui/) on the "j2me/bridge" channel. Replaces
- * AppsListFragment: the app list still comes from {@link AppRepository}, Flutter only draws it.
+ * the old app list fragment: the app list still comes from {@link AppRepository}, Flutter only draws it.
  * Must be created in the activity's onCreate (it registers an activity result launcher).
  */
 public class FlutterBridge implements MethodChannel.MethodCallHandler {
 	private static final String TAG = FlutterBridge.class.getSimpleName();
 	public static final String CHANNEL = "j2me/bridge";
+	/** PREF_APPS_VIEW values (kept from the old app list so saved choices still read right). */
+	private static final int LAYOUT_TYPE_LIST = 0;
+	private static final int LAYOUT_TYPE_GRID = 1;
 
-	/** Settings screen switches/lists, with their defaults (res/xml/preferences.xml). */
+	/** Settings screen switches/lists, with their defaults (were res/xml/preferences.xml). */
 	private static final Map<String, Object> SETTINGS_DEFAULTS = Map.of(
 			Constants.PREF_THEME, "light",
 			Constants.PREF_BLACK_BACKGROUND, false,
@@ -194,7 +192,7 @@ public class FlutterBridge implements MethodChannel.MethodCallHandler {
 			channel.invokeMethod("sort", preferences.getInt(PREF_APP_SORT, 0));
 		}
 		if (pendingInstallUri != null) {
-			InstallerDialog.newInstance(pendingInstallUri).show(activity.getSupportFragmentManager(), "installer");
+			InstallerChannel.get(activity).install(List.of(pendingInstallUri));
 			pendingInstallUri = null;
 		}
 	}
@@ -230,7 +228,7 @@ public class FlutterBridge implements MethodChannel.MethodCallHandler {
 			}
 			case "reinstall" -> {
 				if (item != null) {
-					InstallerDialog.newInstance(item.getId()).show(activity.getSupportFragmentManager(), "installer");
+					InstallerChannel.get(activity).reinstall(item.getId());
 				}
 				result.success(null);
 			}
@@ -250,7 +248,7 @@ public class FlutterBridge implements MethodChannel.MethodCallHandler {
 			case "setGrid" -> {
 				boolean grid = Boolean.TRUE.equals(call.argument("grid"));
 				preferences.edit().putInt(PREF_APPS_VIEW,
-						grid ? AppsListAdapter.LAYOUT_TYPE_GRID : AppsListAdapter.LAYOUT_TYPE_LIST).apply();
+						grid ? LAYOUT_TYPE_GRID : LAYOUT_TYPE_LIST).apply();
 				result.success(null);
 			}
 			case "open" -> {
@@ -312,7 +310,7 @@ public class FlutterBridge implements MethodChannel.MethodCallHandler {
 		r.put("strings", strings);
 		r.put("sortEntries", Arrays.asList(activity.getResources().getStringArray(R.array.pref_app_sort_entries)));
 		r.put("sort", preferences.getInt(PREF_APP_SORT, 0));
-		r.put("grid", preferences.getInt(PREF_APPS_VIEW, AppsListAdapter.LAYOUT_TYPE_GRID) == AppsListAdapter.LAYOUT_TYPE_GRID);
+		r.put("grid", preferences.getInt(PREF_APPS_VIEW, LAYOUT_TYPE_GRID) == LAYOUT_TYPE_GRID);
 		r.put("shortcutSupported", ShortcutManagerCompat.isRequestPinShortcutSupported(activity));
 		r.put("version", BuildConfig.VERSION_NAME);
 		r.put("apps", lastApps);
@@ -424,10 +422,7 @@ public class FlutterBridge implements MethodChannel.MethodCallHandler {
 	private void open(String screen) {
 		if (screen == null) return;
 		switch (screen) {
-			case "backup" -> activity.startActivity(new Intent(activity, BackupActivity.class));
-			case "profiles" -> activity.startActivity(new Intent(activity, ProfilesActivity.class));
-			case "help" -> new HelpDialogFragment().show(activity.getSupportFragmentManager(), "help");
-			case "about" -> new AboutDialogFragment().show(activity.getSupportFragmentManager(), "about");
+			// Profiles, Backup, Help and About are Flutter pages now (ScreensChannel)
 		}
 	}
 
@@ -459,11 +454,7 @@ public class FlutterBridge implements MethodChannel.MethodCallHandler {
 			return;
 		}
 		preferences.edit().putString(PREF_LAST_PATH, uris.get(0).getPath()).apply();
-		if (uris.size() == 1) {
-			InstallerDialog.newInstance(uris.get(0)).show(activity.getSupportFragmentManager(), "installer");
-		} else {
-			BatchInstallerDialog.newInstance(uris).show(activity.getSupportFragmentManager(), "installer");
-		}
+		InstallerChannel.get(activity).install(uris);
 	}
 
 	private void alertDbError(Throwable throwable) {

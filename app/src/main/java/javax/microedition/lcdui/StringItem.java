@@ -30,6 +30,8 @@ import androidx.appcompat.widget.AppCompatTextView;
 import javax.microedition.lcdui.event.SimpleEvent;
 import javax.microedition.util.ContextHolder;
 
+import ru.playsoftware.j2meloader.R;
+
 public class StringItem extends Item {
 	private String text;
 	private TextView textview;
@@ -95,7 +97,9 @@ public class StringItem extends Item {
 				textview = new AppCompatTextView(context);
 			}
 
-			textview.setTextAppearance(context, android.R.style.TextAppearance_Small);
+			// A button is filled with the accent color: its label needs the matching text color
+			textview.setTextAppearance(context, appearanceMode == BUTTON
+					? R.style.TextAppearance_App_Small_OnAccent : android.R.style.TextAppearance_Small);
 			if (appearanceMode == HYPERLINK && text != null) {
 				SpannableStringBuilder s = new SpannableStringBuilder(text);
 				s.setSpan(new URLSpan(text), 0, s.length(), Spanned.SPAN_INCLUSIVE_EXCLUSIVE);

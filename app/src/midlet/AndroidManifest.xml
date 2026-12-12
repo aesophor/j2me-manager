@@ -13,16 +13,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <activity android:name=".settings.SettingsActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
         <activity android:name=".donations.DonationsActivity" tools:node="remove" />
-        <activity android:name=".settings.KeyMapperActivity" tools:node="remove" />
         <activity android:name=".filepicker.FilteredFilePickerActivity" tools:node="remove" />
-        <activity android:name=".config.ProfilesActivity" tools:node="remove" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

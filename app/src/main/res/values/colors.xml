@@ -1,19 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#FFFFFF</color>
-    <color name="fab_material_red_500">#f44336</color>
-    <color name="file_picker_accent">#ffb62e</color>
 
-    <!--light theme colors-->
-    <color name="primary">#212121</color>
-    <color name="primary_dark">#1c1c1c</color>
-    <color name="accent">#ff2e51</color>
-    <color name="background">#fafafa</color>
-    <color name="text_primary">#000000</color>
-    <color name="text_secondary">#353535</color>
-    <color name="btn_bg_normal">#2e2e2e</color>
-    <color name="btn_bg_pressed">#707070</color>
-    <color name="config_card">#ffffff</color>
+    <!--
+      Light palette of the Flutter UI (flutter_ui/lib/theme.dart): ColorScheme.fromSeed(0xFF369FE7,
+      fidelity, contrast 0.05) with primary forced to the seed, plus the alpha blends done there.
+      Dark values are in values-night, the "black background" ones in ThemeOverlay.App.Dark.
+    -->
+    <!-- Status bar behind light icons (BaseActivity / MicroActivity), so it can't be the pale app bar -->
+    <color name="primary">#369FE7</color>
+    <color name="primary_dark">@color/primary</color>
+    <color name="accent">#369FE7</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="accent_pressed">#2A86C7</color>
+    <!-- scaffoldBackgroundColor -->
+    <color name="background">#F7FBFE</color>
+    <!-- appBarTheme.backgroundColor -->
+    <color name="surface_bar">#EBF6FD</color>
+    <!-- cardColor -->
+    <color name="surface_card">#E9F4FC</color>
+    <!-- dialogTheme.backgroundColor -->
+    <color name="surface_dialog">#D9EDFA</color>
+    <!-- popupMenuTheme.color -->
+    <color name="surface_popup">#EFF7FD</color>
+    <!-- onSurface / onSurfaceVariant -->
+    <color name="text_primary">#181C20</color>
+    <color name="text_secondary">#3F4850</color>
+    <!-- appBarTheme.titleTextStyle / iconTheme -->
+    <color name="text_title">#A0000000</color>
+    <color name="icon">#C8282828</color>
+    <color name="outline">#6E7780</color>
+    <!-- outline at alpha 26: the card borders of the Flutter tiles -->
+    <color name="outline_faint">#1A6E7780</color>
+    <!-- Focus ring (app_tile.dart): primary at alpha 30 plus a 2dp primary border -->
+    <color name="focus_fill">#1E369FE7</color>
+    <color name="pressed_fill">#33369FE7</color>
+    <!-- Ring drawn around a focused filled button: contrasts with the accent fill -->
+    <color name="focus_ring_on_accent">@color/text_primary</color>
+    <!-- inputDecorationTheme.fillColor -->
+    <color name="input_fill">#12369FE7</color>
 
-    <color name="nnf_separator_color">@color/nnf_light_separator_color</color>
+    <!-- Older names still used by layouts -->
+    <color name="btn_bg_normal">@color/accent</color>
+    <color name="btn_bg_pressed">@color/accent_pressed</color>
+    <color name="nnf_separator_color">@color/outline_faint</color>
 </resources>

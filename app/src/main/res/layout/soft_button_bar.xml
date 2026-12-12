@@ -2,15 +2,16 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/root_layout"
-    style="?android:attr/buttonBarStyle"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="@drawable/bg_soft_bar"
     android:paddingHorizontal="4dp"
+    android:paddingTop="1dp"
     android:orientation="horizontal">
 
     <Button
         android:id="@+id/left_button"
-        style="?android:attr/buttonBarButtonStyle"
+        style="@style/Widget.App.SoftKey"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
@@ -22,7 +23,7 @@
 
     <Button
         android:id="@+id/middle_button"
-        style="?android:attr/buttonBarButtonStyle"
+        style="@style/Widget.App.SoftKey"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
@@ -34,7 +35,7 @@
 
     <Button
         android:id="@+id/right_button"
-        style="?android:attr/buttonBarButtonStyle"
+        style="@style/Widget.App.SoftKey"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"

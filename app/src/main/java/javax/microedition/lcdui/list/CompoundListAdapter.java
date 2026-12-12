@@ -18,27 +18,18 @@
 
 package javax.microedition.lcdui.list;
 
-import android.content.Context;
-import android.graphics.Color;
-import android.os.Build;
-import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckedTextView;
 import android.widget.ListAdapter;
 
-import androidx.core.content.ContextCompat;
-
 import java.util.ArrayList;
 
 import javax.microedition.lcdui.Choice;
-import javax.microedition.util.ContextHolder;
 
 import ru.playsoftware.j2meloader.R;
 
 public class CompoundListAdapter extends CompoundAdapter implements ListAdapter {
-	private static int highlightColor;
-
 	private final int listType;
 	private final int viewResourceID;
 
@@ -47,12 +38,6 @@ public class CompoundListAdapter extends CompoundAdapter implements ListAdapter 
 		switch (type) {
 			case Choice.IMPLICIT:
 				viewResourceID = android.R.layout.simple_list_item_1;
-				if (highlightColor == 0) {
-					TypedValue typedValue = new TypedValue();
-					Context context = ContextHolder.getActivity();
-					context.getTheme().resolveAttribute(androidx.appcompat.R.attr.colorControlHighlight, typedValue, true);
-					highlightColor = ContextCompat.getColor(context, typedValue.resourceId);
-				}
 				break;
 			case Choice.EXCLUSIVE:
 				viewResourceID = android.R.layout.simple_list_item_single_choice;
@@ -72,7 +57,12 @@ public class CompoundListAdapter extends CompoundAdapter implements ListAdapter 
 
 		boolean selected = getItem(position).isSelected();
 		if (listType == Choice.IMPLICIT) {
-			convertView.setBackgroundColor(selected ? highlightColor : Color.TRANSPARENT);
+			// Rounded like the list selector, which draws the focus ring around it
+			if (selected) {
+				convertView.setBackgroundResource(R.drawable.bg_list_item_selected);
+			} else {
+				convertView.setBackground(null);
+			}
 		} else {
 			((CheckedTextView) convertView).setChecked(selected);
 		}

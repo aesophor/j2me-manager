@@ -123,28 +123,11 @@
             android:theme="@style/AppTheme.Launch"
             android:windowSoftInputMode="stateHidden|adjustPan" />
         <activity
-            android:name=".config.ConfigFilesActivity"
-            android:exported="false" />
-        <activity
             android:name="javax.microedition.shell.MicroActivity"
             android:exported="false"
             android:theme="@style/AppTheme.NoActionBar"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode"
             android:process=":midlet" />
-        <activity android:name=".settings.SettingsActivity"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
-        <activity
-            android:name=".settings.BackupActivity"
-            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode"
-            android:exported="false" />
-        <activity android:name=".settings.KeyMapperActivity" android:exported="false" />
-        <activity android:name=".config.KeyCodesActivity" android:exported="false" />
         <activity
             android:name=".config.KeyboardLayoutActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
@@ -153,7 +136,6 @@
             android:name=".filepicker.FilteredFilePickerActivity"
             android:exported="false"
             android:theme="@style/FilePickerTheme" />
-        <activity android:name=".config.ProfilesActivity" android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

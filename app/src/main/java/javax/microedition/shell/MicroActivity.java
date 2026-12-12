@@ -737,12 +737,9 @@ public class MicroActivity extends AppCompatActivity {
 		LinearLayout linearLayout = new LinearLayout(this);
 		LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
 				ViewGroup.LayoutParams.WRAP_CONTENT);
-		int margin = (int) (density * 20);
-		params.setMargins(margin, 0, margin, 0);
+		int margin = (int) (density * 24);
+		params.setMargins(margin, (int) (density * 8), margin, 0);
 		linearLayout.addView(editText, params);
-		int paddingVertical = (int) (density * 16);
-		int paddingHorizontal = (int) (density * 8);
-		editText.setPadding(paddingHorizontal, paddingVertical, paddingHorizontal, paddingVertical);
 		new AlertDialog.Builder(this)
 				.setTitle(R.string.PREF_LIMIT_FPS)
 				.setView(linearLayout)

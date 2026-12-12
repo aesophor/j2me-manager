@@ -32,12 +32,12 @@ import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
 import android.util.DisplayMetrics;
 import android.util.Log;
-import android.view.View;
+import android.util.SparseIntArray;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.widget.FrameLayout;
-import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
@@ -66,13 +66,15 @@ import io.flutter.embedding.android.RenderMode;
 import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
+import javax.microedition.lcdui.Canvas;
+import javax.microedition.lcdui.keyboard.KeyMapper;
 import javax.microedition.shell.MicroActivity;
 import javax.microedition.util.ContextHolder;
 import ru.playsoftware.j2meloader.R;
 import ru.playsoftware.j2meloader.base.BaseActivity;
 import ru.playsoftware.j2meloader.base.FlutterEngines;
-import ru.playsoftware.j2meloader.settings.KeyMapperActivity;
 import ru.playsoftware.j2meloader.util.FileUtils;
+import ru.playsoftware.j2meloader.util.SAFFileResultContract;
 
 /**
  * Per-game (or per-profile) settings. Starts the game straight away when its config already
@@ -114,7 +116,27 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 			R.string.delete_resolution_title, R.string.edit_resolution_title, R.string.save,
 			R.string.error, R.string.error_name, R.string.action_settings, R.string.set_as_default,
 			R.string.action_context_delete, R.string.identity_filter, R.string.font_system,
+			// Key mapping, key codes and the shader / soundbank browser pages
+			R.string.mapping_dialog_title, R.string.mapping_dialog_message,
+			R.string.mapping_dialog_key_not_specified, R.string.reset_mapping, R.string.alert_map_menu,
+			R.string.warning, R.string.key_code_settings, R.string.reset, R.string.shaders, R.string.soundbanks,
+			R.string.help, R.string.config_files_shader_help, R.string.config_files_soundbank_help,
+			R.string.delete_file_title, R.string.delete_file_message, R.string.error_delete_file,
+			R.string.no_data_for_display, R.string.error_no_picker, R.string.add,
 	};
+
+	/** J2ME keys of the key code page (Custom layout), in display order. */
+	private static final int[] KEY_CODE_DEFAULTS = {
+			Canvas.KEY_SOFT_LEFT, Canvas.KEY_SOFT_RIGHT, Canvas.KEY_UP, Canvas.KEY_DOWN, Canvas.KEY_LEFT,
+			Canvas.KEY_RIGHT, Canvas.KEY_FIRE, Canvas.KEY_SEND, Canvas.KEY_END, Canvas.KEY_NUM1, Canvas.KEY_NUM2,
+			Canvas.KEY_NUM3, Canvas.KEY_NUM4, Canvas.KEY_NUM5, Canvas.KEY_NUM6, Canvas.KEY_NUM7, Canvas.KEY_NUM8,
+			Canvas.KEY_NUM9, Canvas.KEY_NUM0, Canvas.KEY_STAR, Canvas.KEY_POUND,
+	};
+	private static final String[] KEY_CODE_LABELS = {
+			"L", "R", "\u2191", "\u2193", "\u2190", "\u2192", "F", "D", "C",
+			"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "*", "#",
+	};
+	private static final int NO_CAPTURE = Integer.MIN_VALUE;
 
 	private File keylayoutFile;
 	private File dataDir;
@@ -129,10 +151,15 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 	private final Set<String> customPresets = new HashSet<>();
 	private MethodChannel channel;
 
-	private final ActivityResultLauncher<Intent> filesLauncher =
-			registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-				// New shader or soundbank files: onResume reloads the lists
-			});
+	/** J2ME key waiting for a hardware key on the key mapping page, or NO_CAPTURE. */
+	private int captureKey = NO_CAPTURE;
+	/** Keys whose ACTION_DOWN was taken by the capture: their ACTION_UP must not reach Flutter either. */
+	private final Set<Integer> swallowedKeys = new HashSet<>();
+	@Nullable
+	private MethodChannel.Result pendingImport;
+	private File pendingImportDir;
+	private final ActivityResultLauncher<String> importLauncher =
+			registerForActivityResult(new SAFFileResultContract(), this::onImportPicked);
 
 	@Override
 	public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -227,12 +254,6 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 		}
 	}
 
-	/** Kept for LoadProfileDialog: reload the file and refresh the screen. */
-	public void loadParams(boolean reloadFromFile) {
-		if (reloadFromFile) loadConfig();
-		if (channel != null) channel.invokeMethod("reload", null);
-	}
-
 	private void loadKeyLayout() {
 		File file = new File(configDir, Config.MIDLET_KEY_LAYOUT_FILE);
 		keylayoutFile = file;
@@ -252,6 +273,11 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 
 	@Override
 	public void onPause() {
+		if (captureKey != NO_CAPTURE) {
+			// Leaving the app with a capture armed: drop it, the page shows the keys again
+			captureKey = NO_CAPTURE;
+			if (channel != null) channel.invokeMethod("keyCaptured", null);
+		}
 		if (needShow && configDir != null) {
 			saveParams();
 		}
@@ -262,7 +288,7 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 	protected void onResume() {
 		super.onResume();
 		if (needShow && channel != null) {
-			// Key mapper, layout editor and file browser write to the config dir: start from the file
+			// The layout editor writes to the config dir: start from the file (onPause saved ours)
 			loadConfig();
 			channel.invokeMethod("reload", null);
 		}
@@ -372,6 +398,37 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 				finish();
 				result.success(null);
 			}
+			// Key mapping page
+			case "keyMappings" -> result.success(keyMappings());
+			case "captureKey" -> {
+				Integer key = call.argument("key");
+				captureKey = key == null ? NO_CAPTURE : key;
+				result.success(null);
+			}
+			case "clearKey" -> {
+				Integer key = call.argument("key");
+				if (key != null) {
+					SparseIntArray map = workingKeyMap();
+					removeMappingsTo(map, key);
+					storeKeyMap(map);
+				}
+				result.success(keyMappings());
+			}
+			case "resetKeyMappings" -> {
+				storeKeyMap(KeyMapper.getDefaultKeyMap());
+				result.success(keyMappings());
+			}
+			// Key code page (Custom layout)
+			case "keyCodes" -> result.success(keyCodes());
+			case "setKeyCodes" -> result.success(setKeyCodes(call.argument("values")));
+			// Shader / soundbank browser
+			case "files" -> result.success(listFiles(filesSubDir(call.argument("type")), n -> true));
+			case "deleteFile" -> {
+				String name = call.argument("name");
+				File file = name == null ? null : new File(workDir + filesSubDir(call.argument("type")), name);
+				result.success(file != null && !name.contains("/") && file.delete());
+			}
+			case "importFiles" -> importFiles(call.argument("type"), result);
 			default -> result.notImplemented();
 		}
 	}
@@ -608,29 +665,245 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 	}
 
 	private void open(String screen) {
-		if (screen == null) return;
-		Uri dir = Uri.parse(configDir.getPath());
-		String action = getIntent().getAction();
-		switch (screen) {
-			case "keyMapper" -> startActivity(new Intent(action, dir, this, KeyMapperActivity.class));
-			case "keyCodes" -> {
-				saveParams(); // KeyCodesActivity reads the layout type from the file
-				startActivity(new Intent(action, dir, this, KeyCodesActivity.class));
-			}
-			case "keyboardLayout" -> {
-				saveParams();
-				startActivity(new Intent(action, dir, this, KeyboardLayoutActivity.class));
-			}
-			case "shaders", "soundbanks" -> {
-				Intent intent = new Intent(this, ConfigFilesActivity.class).putExtra(ConfigFilesActivity.EXTRA_TYPE,
-						"shaders".equals(screen) ? ConfigFilesActivity.FileType.SHADERS
-								: ConfigFilesActivity.FileType.SOUNDBANKS);
-				try {
-					filesLauncher.launch(intent);
-				} catch (Exception e) {
-					Toast.makeText(this, R.string.error_no_picker, Toast.LENGTH_SHORT).show();
+		if ("keyboardLayout".equals(screen)) {
+			saveParams(); // the layout editor reads the config from the file
+			Uri dir = Uri.parse(configDir.getPath());
+			startActivity(new Intent(getIntent().getAction(), dir, this, KeyboardLayoutActivity.class));
+		}
+	}
+
+	// ---- Key mapping -------------------------------------------------------------------------
+	// The map goes from Android key codes (KeyEvent / KeyMapper axis codes) to J2ME keys. It is
+	// stored only when it differs from the default, like the old KeyMapperActivity did.
+
+	private SparseIntArray workingKeyMap() {
+		return params.keyMappings == null ? KeyMapper.getDefaultKeyMap() : params.keyMappings.clone();
+	}
+
+	private void storeKeyMap(SparseIntArray map) {
+		params.keyMappings = equalMaps(map, KeyMapper.getDefaultKeyMap()) ? null : map;
+		saveParams();
+	}
+
+	private static void removeMappingsTo(SparseIntArray map, int j2meKey) {
+		for (int i = map.size() - 1; i >= 0; i--) {
+			if (map.valueAt(i) == j2meKey) map.removeAt(i);
+		}
+	}
+
+	private static boolean equalMaps(SparseIntArray a, SparseIntArray b) {
+		if (a == b) return true;
+		if (a == null || b == null || a.size() != b.size()) return false;
+		for (int i = 0, size = a.size(); i < size; i++) {
+			if (a.keyAt(i) != b.keyAt(i) || a.valueAt(i) != b.valueAt(i)) return false;
+		}
+		return true;
+	}
+
+	/** [{android, j2me, name}] */
+	private List<Map<String, Object>> keyMappings() {
+		SparseIntArray map = workingKeyMap();
+		List<Map<String, Object>> r = new ArrayList<>();
+		for (int i = 0, size = map.size(); i < size; i++) {
+			Map<String, Object> m = new HashMap<>();
+			m.put("android", map.keyAt(i));
+			m.put("j2me", map.valueAt(i));
+			m.put("name", androidKeyName(map.keyAt(i)));
+			r.add(m);
+		}
+		return r;
+	}
+
+	private static String androidKeyName(int keyCode) {
+		return switch (keyCode) {
+			case KeyMapper.AXIS_RIGHT_STICK_UP -> "AXIS_RIGHT_STICK_UP";
+			case KeyMapper.AXIS_RIGHT_STICK_DOWN -> "AXIS_RIGHT_STICK_DOWN";
+			case KeyMapper.AXIS_RIGHT_STICK_LEFT -> "AXIS_RIGHT_STICK_LEFT";
+			case KeyMapper.AXIS_RIGHT_STICK_RIGHT -> "AXIS_RIGHT_STICK_RIGHT";
+			case KeyMapper.AXIS_LEFT_TRIGGER -> "AXIS_LEFT_TRIGGER";
+			case KeyMapper.AXIS_RIGHT_TRIGGER -> "AXIS_RIGHT_TRIGGER";
+			default -> KeyEvent.keyCodeToString(keyCode);
+		};
+	}
+
+	/** Binds the hardware key to the J2ME key waiting for one and tells the page. */
+	private void bindCaptured(int androidKey) {
+		int key = captureKey;
+		captureKey = NO_CAPTURE;
+		SparseIntArray map = workingKeyMap();
+		removeMappingsTo(map, key);
+		map.put(androidKey, key);
+		storeKeyMap(map);
+		if (channel != null) channel.invokeMethod("keyCaptured", keyMappings());
+	}
+
+	/**
+	 * While the key mapping page waits for a key, take it here as an Android key code (the
+	 * stored map uses them) before Flutter sees it. Back cancels; Home and volume keep working.
+	 */
+	@Override
+	public boolean dispatchKeyEvent(KeyEvent event) {
+		int code = event.getKeyCode();
+		int action = event.getAction();
+		if (captureKey != NO_CAPTURE && action == KeyEvent.ACTION_DOWN && code != KeyEvent.KEYCODE_HOME
+				&& code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) {
+			// A repeat belongs to a key pressed before the capture (e.g. the Enter that armed it):
+			// skip it, and let its ACTION_UP through since Flutter saw its ACTION_DOWN
+			if (event.getRepeatCount() == 0) {
+				swallowedKeys.add(code);
+				if (code == KeyEvent.KEYCODE_BACK) {
+					captureKey = NO_CAPTURE;
+					if (channel != null) channel.invokeMethod("keyCaptured", null);
+				} else {
+					bindCaptured(code);
 				}
 			}
+			return true;
+		}
+		if (action == KeyEvent.ACTION_UP && swallowedKeys.remove(code)) {
+			return true;
+		}
+		return super.dispatchKeyEvent(event);
+	}
+
+	/** Gamepad right stick and triggers can be bound too (not to the menu key, as before). */
+	@Override
+	public boolean dispatchGenericMotionEvent(MotionEvent event) {
+		if (captureKey != NO_CAPTURE && captureKey != KeyMapper.KEY_OPTIONS_MENU
+				&& event.getAction() == MotionEvent.ACTION_MOVE && KeyMapper.isGamepadEvent(event)) {
+			int axisKey = KeyMapper.getTriggerDirection(event);
+			if (axisKey == 0) axisKey = KeyMapper.getRightStickDirection(event);
+			if (axisKey != 0) {
+				bindCaptured(axisKey);
+				return true;
+			}
+		}
+		return super.dispatchGenericMotionEvent(event);
+	}
+
+	// ---- Key codes (Custom layout) -------------------------------------------------------------
+
+	/** [{label, def, value}] */
+	private List<Map<String, Object>> keyCodes() {
+		SparseIntArray custom = params.keyCodeMap;
+		List<Map<String, Object>> r = new ArrayList<>();
+		for (int i = 0; i < KEY_CODE_DEFAULTS.length; i++) {
+			int def = KEY_CODE_DEFAULTS[i];
+			Map<String, Object> m = new HashMap<>();
+			m.put("label", KEY_CODE_LABELS[i]);
+			m.put("def", def);
+			m.put("value", custom == null ? def : custom.get(def, def));
+			r.add(m);
+		}
+		return r;
+	}
+
+	/**
+	 * Values as typed, one per key (empty = default). Returns null when saved, else
+	 * {index, message} for the first bad field (not a number, or a code used twice).
+	 */
+	@Nullable
+	private Map<String, Object> setKeyCodes(@Nullable List<String> texts) {
+		if (texts == null || texts.size() != KEY_CODE_DEFAULTS.length) return null;
+		int[] values = new int[KEY_CODE_DEFAULTS.length];
+		Set<Integer> used = new HashSet<>();
+		for (int i = 0; i < values.length; i++) {
+			String text = texts.get(i) == null ? "" : texts.get(i).trim();
+			int value;
+			if (text.isEmpty()) {
+				value = KEY_CODE_DEFAULTS[i];
+			} else {
+				try {
+					value = Integer.parseInt(text);
+				} catch (NumberFormatException e) {
+					return keyCodeError(i, getString(R.string.key_code_invalid));
+				}
+			}
+			if (!used.add(value)) {
+				return keyCodeError(i, getString(R.string.key_code_duplicate, value));
+			}
+			values[i] = value;
+		}
+		SparseIntArray custom = null;
+		for (int i = 0; i < values.length; i++) {
+			if (values[i] != KEY_CODE_DEFAULTS[i]) {
+				if (custom == null) custom = new SparseIntArray();
+				custom.put(KEY_CODE_DEFAULTS[i], values[i]);
+			}
+		}
+		params.keyCodeMap = custom;
+		saveParams();
+		return null;
+	}
+
+	private static Map<String, Object> keyCodeError(int index, String message) {
+		Map<String, Object> m = new HashMap<>();
+		m.put("index", index);
+		m.put("message", message);
+		return m;
+	}
+
+	// ---- Shader / soundbank files --------------------------------------------------------------
+
+	private static String filesSubDir(@Nullable String type) {
+		return "soundbanks".equals(type) ? Config.SOUNDBANKS_DIR : Config.SHADERS_DIR;
+	}
+
+	/** Answers {@code result} once the picked files are copied: ok, cancel, error or noPicker. */
+	private void importFiles(@Nullable String type, MethodChannel.Result result) {
+		if (pendingImport != null) {
+			result.success("cancel");
+			return;
+		}
+		File dir = new File(workDir + filesSubDir(type));
+		if (!dir.isDirectory() && !dir.mkdirs()) {
+			result.success("error");
+			return;
+		}
+		pendingImport = result;
+		pendingImportDir = dir;
+		try {
+			importLauncher.launch("");
+		} catch (Exception e) {
+			Log.e(TAG, "importFiles: no file picker", e);
+			pendingImport = null;
+			result.success("noPicker");
+		}
+	}
+
+	private void onImportPicked(@Nullable List<Uri> uris) {
+		MethodChannel.Result result = pendingImport;
+		File dir = pendingImportDir;
+		pendingImport = null;
+		if (result == null) return;
+		if (uris == null || uris.isEmpty()) {
+			result.success("cancel");
+			return;
+		}
+		new Thread(() -> {
+			String status = "ok";
+			try {
+				for (Uri uri : uris) {
+					FileUtils.copyFileFromUri(this, uri, uniqueFile(dir, FileUtils.getDisplayName(this, uri)));
+				}
+			} catch (Exception e) {
+				Log.e(TAG, "onImportPicked", e);
+				status = "error";
+			}
+			String r = status;
+			runOnUiThread(() -> result.success(r));
+		}, "ImportConfigFiles").start();
+	}
+
+	private static File uniqueFile(File dir, String name) {
+		File file = new File(dir, name);
+		if (!file.exists()) return file;
+		int dot = name.lastIndexOf('.');
+		String base = dot > 0 ? name.substring(0, dot) : name;
+		String extension = dot > 0 ? name.substring(dot) : "";
+		for (int i = 1; ; i++) {
+			file = new File(dir, base + " (" + i + ")" + extension);
+			if (!file.exists()) return file;
 		}
 	}
 

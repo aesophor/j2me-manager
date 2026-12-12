@@ -68,17 +68,24 @@ public final class FlutterEngines {
 		WeakReference<Activity> ref = new WeakReference<>(activity);
 		if (lastColor != null) {
 			// Dart only reports a change: a new activity starts from the color it last sent
-			activity.getWindow().setBackgroundDrawable(new ColorDrawable(lastColor));
+			paint(activity, lastColor);
 		}
 		new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "j2me/window")
 				.setMethodCallHandler((call, result) -> {
 					Activity a = ref.get();
 					if (a != null && "setColor".equals(call.method) && call.arguments instanceof Number n) {
 						lastColor = n.intValue() | 0xFF000000;
-						a.getWindow().setBackgroundDrawable(new ColorDrawable(lastColor));
+						paint(a, lastColor);
 					}
 					result.success(null);
 				});
+	}
+
+	/** Before Android 15 EdgeToEdge paints the status bar itself, so color that as well. */
+	@SuppressWarnings("deprecation")
+	private static void paint(Activity activity, int color) {
+		activity.getWindow().setBackgroundDrawable(new ColorDrawable(color));
+		activity.getWindow().setStatusBarColor(color);
 	}
 
 	public static void destroy(String id) {
