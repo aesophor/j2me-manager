@@ -79,6 +79,37 @@
     <!-- InstallActivity: an invisible window under the platform's own dialog, themed as the
          system's (DeviceDefault, dark in values-night), so the dialog looks like the system's -->
     <style name="InstallPopupBase" parent="android:Theme.DeviceDefault.Light.NoActionBar" />
+    <!-- Android 17's installer: Material 3 in the system's colors, outlined and filled buttons -->
+    <style name="InstallPopupM3" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar" />
+    <style name="InstallPopupM3.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="alertDialogStyle">@style/InstallPopupM3.Panel</item>
+        <item name="buttonBarPositiveButtonStyle">@style/InstallPopupM3.Filled</item>
+        <item name="buttonBarNegativeButtonStyle">@style/InstallPopupM3.Outlined</item>
+        <item name="buttonBarNeutralButtonStyle">@style/InstallPopupM3.Outlined</item>
+    </style>
+    <!-- Measured on Android 17: the dialog is 3.4 dp wider on each side than Material's default -->
+    <style name="InstallPopupM3.Panel" parent="MaterialAlertDialog.Material3">
+        <item name="backgroundInsetStart">20.57dp</item>
+        <item name="backgroundInsetEnd">20.57dp</item>
+    </style>
+    <!-- 88 dp wide pills, 16 dp padding, regular-weight labels, as the installer's -->
+    <style name="InstallPopupM3.Label" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="fontFamily">sans-serif</item>
+    </style>
+    <style name="InstallPopupM3.Filled" parent="Widget.Material3.Button">
+        <item name="android:textAppearance">@style/InstallPopupM3.Label</item>
+        <item name="android:minWidth">88dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+    </style>
+    <style name="InstallPopupM3.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:textAppearance">@style/InstallPopupM3.Label</item>
+        <item name="android:minWidth">88dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="strokeColor">?attr/colorOutlineVariant</item>
+    </style>
     <style name="InstallPopup" parent="InstallPopupBase">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

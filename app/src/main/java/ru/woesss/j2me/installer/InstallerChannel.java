@@ -20,6 +20,7 @@ package ru.woesss.j2me.installer;
 import android.app.Application;
 import android.content.Context;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -109,6 +110,8 @@ public final class InstallerChannel {
 	private long stagingShownAt;
 	/** The popup shows "Staging app…". */
 	private boolean staging;
+	/** The popup's game is installed already: Android 17 says "Updating…", "App updated". */
+	private boolean updating;
 	/** The JAR's info, read before "Staging app…" was on screen. */
 	@Nullable
 	private Runnable heldResult;
@@ -305,6 +308,10 @@ public final class InstallerChannel {
 			// Android's package installer: "Staging app…" (Cancel), then "Installing…"
 			staging = statusRes == R.string.loading_info;
 			stagingShownAt = 0;
+			if (expressive()) {
+				showProgressExpressive();
+				return;
+			}
 			// Before the JAR is read its name is not known: "Unknown", as the system says
 			HostedDialog.Spec spec = new HostedDialog.Spec().symbol("install")
 					.icon(staging || installer == null ? null : installer.getIconPath())
@@ -321,6 +328,29 @@ public final class InstallerChannel {
 			return;
 		}
 		dialog.show(spec().status(str(statusRes), true));
+	}
+
+	/**
+	 * Android 17's package installer: the question or state is the title, the app's icon and
+	 * name sit under it, and the buttons are outlined (Cancel, Done) and filled (Install, Open).
+	 */
+	private static boolean expressive() {
+		return Build.VERSION.SDK_INT >= 37;
+	}
+
+	/** "Preparing app…" with a bar and Cancel, then "Installing…" / "Updating…" with no buttons. */
+	private void showProgressExpressive() {
+		HostedDialog.Spec spec = new HostedDialog.Spec().status(null, true);
+		if (staging) {
+			spec.title(str(R.string.popup17_preparing)).fill(MIN_STAGING_MS);
+			if (installer != null && batch == null) {
+				spec.button("cancel", label(android.R.string.cancel), HostedDialog.TEXT, this::cancelSingle);
+			}
+		} else {
+			spec.title(str(updating ? R.string.popup17_updating : R.string.popup17_installing))
+					.app(installer == null ? null : installer.getIconPath(), title);
+		}
+		dialog.show(spec);
 	}
 
 	/** The popup over another app (InstallActivity) looks and words things like Android's package installer. */
@@ -352,6 +382,18 @@ public final class InstallerChannel {
 		}
 		title = nd.getName();
 		message = null;
+		updating = status != AppInstaller.STATUS_NEW;
+		if (expressive()) {
+			HostedDialog.Spec spec = new HostedDialog.Spec()
+					.title(str(updating ? R.string.popup17_update_confirm : R.string.popup17_install_confirm))
+					.app(installer.getIconPath(), title);
+			// A downgrade still says what it replaces
+			if (status == AppInstaller.STATUS_OLDEST) spec.message(question);
+			dialog.show(spec
+					.button("cancel", label(android.R.string.cancel), HostedDialog.TEXT, this::cancelSingle)
+					.button("install", action, HostedDialog.PRIMARY, this::convert));
+			return true;
+		}
 		dialog.show(new HostedDialog.Spec().symbol("install").icon(installer.getIconPath())
 				.title(title).message(question)
 				.button("cancel", label(android.R.string.cancel), HostedDialog.TEXT, this::cancelSingle)
@@ -390,6 +432,18 @@ public final class InstallerChannel {
 	private void onStatus(int status) {
 		if (batch != null) {
 			onBatchStatus(status);
+			return;
+		}
+		if (status == AppInstaller.STATUS_SUCCESS && apkStyle() && expressive()) {
+			AppItem item = installer.getExistsApp();
+			dialog.show(new HostedDialog.Spec()
+					.title(str(updating ? R.string.popup17_updated : R.string.popup17_installed))
+					.app(item.getImagePathExt(), title)
+					.button("close", str(R.string.popup_done), HostedDialog.TEXT, this::finish)
+					.button("start", str(R.string.popup_open), HostedDialog.PRIMARY, () -> {
+						startApp(item);
+						finish();
+					}));
 			return;
 		}
 		if (status == AppInstaller.STATUS_SUCCESS && apkStyle()) {

@@ -70,6 +70,14 @@
     <string name="popup_installed">App installed.</string>
     <string name="popup_done">Done</string>
     <string name="popup_open">Open</string>
+    <!-- The same on Android 17, whose installer words them as titles -->
+    <string name="popup17_preparing">Preparing app…</string>
+    <string name="popup17_install_confirm">Install this app?</string>
+    <string name="popup17_update_confirm">Update this app?</string>
+    <string name="popup17_installing">Installing…</string>
+    <string name="popup17_updating">Updating…</string>
+    <string name="popup17_installed">App installed</string>
+    <string name="popup17_updated">App updated</string>
     <string name="reinstall">App already installed.\n\nDo you want to reinstall it?\nAll data will be saved.</string>
     <string name="reinstall_newest">Update this app to version %1$s?\n\nCurrently installed: %2$s\nAll data will be saved.</string>
     <string name="reinstall_older">Replace this app with version %1$s?\n\nCurrently installed: %2$s\nOlder version may not working correctly with recorded data.</string>

@@ -172,6 +172,8 @@ public final class HostedDialog implements MethodChannel.MethodCallHandler {
 		String status;
 		boolean busy;
 		long fillMs;
+		String appIcon;
+		String appLabel;
 		String icon;
 		String symbol;
 		final List<Button> buttons = new ArrayList<>();
@@ -183,6 +185,13 @@ public final class HostedDialog implements MethodChannel.MethodCallHandler {
 
 		public Spec message(CharSequence message) {
 			this.message = message == null ? null : message.toString().trim();
+			return this;
+		}
+
+		/** The app's icon and name in a row under the title (Android 17's installer); native renderer only. */
+		public Spec app(@Nullable String iconPath, @Nullable CharSequence label) {
+			this.appIcon = iconPath;
+			this.appLabel = label == null ? null : label.toString();
 			return this;
 		}
 
@@ -220,6 +229,8 @@ public final class HostedDialog implements MethodChannel.MethodCallHandler {
 		@Nullable public String status() { return status; }
 		public boolean busy() { return busy; }
 		public long fillMs() { return fillMs; }
+		@Nullable public String appIcon() { return appIcon; }
+		@Nullable public String appLabel() { return appLabel; }
 		@Nullable public String icon() { return icon; }
 		@Nullable public String symbol() { return symbol; }
 		public int buttonCount() { return buttons.size(); }
