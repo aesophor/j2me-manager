@@ -31,7 +31,6 @@ import androidx.annotation.Nullable;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.app.ActivityCompat;
-import androidx.core.view.ViewCompat;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.preference.PreferenceManager;
 
@@ -82,8 +81,6 @@ public class MainActivity extends BaseActivity {
 			permissionsLauncher.launch(STORAGE_PERMISSIONS);
 		}
 		appListModel = new ViewModelProvider(this).get(AppListModel.class);
-		// The launcher UI is Flutter (flutter_ui/): let it draw under the system bars itself
-		ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), null);
 		Uri uri = null;
 		if (savedInstanceState == null) {
 			Intent intent = getIntent();
@@ -93,6 +90,7 @@ public class MainActivity extends BaseActivity {
 		}
 		bridge = new FlutterBridge(this, uri);
 		bridge.attach(engine);
+		FlutterEngines.bindWindow(this, engine);
 		flutterFragment = (FlutterFragment) getSupportFragmentManager().findFragmentByTag(TAG_FLUTTER);
 		if (flutterFragment == null) {
 			flutterFragment = FlutterFragment.withCachedEngine(ENGINE_ID)

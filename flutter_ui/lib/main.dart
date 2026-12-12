@@ -5,6 +5,7 @@ import 'config/config_bridge.dart';
 import 'config/config_screen.dart';
 import 'home_screen.dart';
 import 'theme.dart';
+import 'window_frame.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,6 +33,7 @@ class ConfigApp extends StatelessWidget {
         theme: AppTheme.build(light: true),
         darkTheme: AppTheme.build(light: false, pitchBlack: bridge.pitchBlack),
         themeMode: ThemeMode.system,
+        builder: (context, child) => WindowFrame(child: child!),
         home: ConfigScreen(bridge: bridge),
       ),
     );
@@ -52,6 +54,7 @@ class J2meApp extends StatelessWidget {
         theme: AppTheme.build(light: true),
         darkTheme: AppTheme.build(light: false, pitchBlack: bridge.pitchBlack),
         themeMode: ThemeMode.system,
+        builder: (context, child) => WindowFrame(child: child!),
         home: HomeScreen(bridge: bridge),
       ),
     );

@@ -14,13 +14,18 @@
 
 package ru.playsoftware.j2meloader.base;
 
+import android.app.Activity;
 import android.content.Context;
+import android.graphics.drawable.ColorDrawable;
+
+import java.lang.ref.WeakReference;
 
 import io.flutter.FlutterInjector;
 import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.embedding.engine.FlutterEngineCache;
 import io.flutter.embedding.engine.FlutterEngineGroup;
 import io.flutter.embedding.engine.dart.DartExecutor;
+import io.flutter.plugin.common.MethodChannel;
 
 /**
  * Engines for the Flutter screens (flutter_ui/). They come from one {@link FlutterEngineGroup},
@@ -33,6 +38,7 @@ public final class FlutterEngines {
 	public static final String CONFIG = "config";
 
 	private static FlutterEngineGroup group;
+	private static Integer lastColor;
 
 	private FlutterEngines() {
 	}
@@ -51,6 +57,28 @@ public final class FlutterEngines {
 		engine = group.createAndRunEngine(app, new DartExecutor.DartEntrypoint(bundle, entrypoint));
 		FlutterEngineCache.getInstance().put(id, engine);
 		return engine;
+	}
+
+	/**
+	 * System bar insets have one owner: BaseActivity pads the content view and consumes them, the
+	 * Flutter side ignores its own (WindowFrame in flutter_ui). The padded strip shows the window
+	 * background, so Flutter reports its page color here ("j2me/window" setColor) to make them one.
+	 */
+	public static void bindWindow(Activity activity, FlutterEngine engine) {
+		WeakReference<Activity> ref = new WeakReference<>(activity);
+		if (lastColor != null) {
+			// Dart only reports a change: a new activity starts from the color it last sent
+			activity.getWindow().setBackgroundDrawable(new ColorDrawable(lastColor));
+		}
+		new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "j2me/window")
+				.setMethodCallHandler((call, result) -> {
+					Activity a = ref.get();
+					if (a != null && "setColor".equals(call.method) && call.arguments instanceof Number n) {
+						lastColor = n.intValue() | 0xFF000000;
+						a.getWindow().setBackgroundDrawable(new ColorDrawable(lastColor));
+					}
+					result.success(null);
+				});
 	}
 
 	public static void destroy(String id) {

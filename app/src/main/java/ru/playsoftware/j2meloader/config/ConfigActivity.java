@@ -41,7 +41,6 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
-import androidx.core.view.ViewCompat;
 import androidx.preference.PreferenceManager;
 
 import com.google.gson.annotations.SerializedName;
@@ -183,12 +182,11 @@ public class ConfigActivity extends BaseActivity implements MethodChannel.Method
 		FrameLayout container = new FrameLayout(this);
 		container.setId(R.id.container);
 		setContentView(container);
-		// Flutter draws under the system bars itself
-		ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), null);
 
 		FlutterEngine engine = FlutterEngines.get(this, FlutterEngines.CONFIG, "configMain");
 		channel = new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), CHANNEL);
 		channel.setMethodCallHandler(this);
+		FlutterEngines.bindWindow(this, engine);
 		if (getSupportFragmentManager().findFragmentByTag(TAG_FLUTTER) == null) {
 			FlutterFragment fragment = FlutterFragment.withCachedEngine(FlutterEngines.CONFIG)
 					.renderMode(RenderMode.surface)
