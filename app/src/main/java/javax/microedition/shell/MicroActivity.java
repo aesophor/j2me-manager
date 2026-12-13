@@ -169,6 +169,9 @@ public class MicroActivity extends AppCompatActivity {
 		View view = binding.getRoot();
 		setContentView(view);
 		setSupportActionBar(binding.toolbar);
+		// Shown again by setCurrent() when the MIDlet needs it; otherwise an empty
+		// "J2ME" bar flashes before the first Displayable is set
+		Objects.requireNonNull(getSupportActionBar()).hide();
 
 		actionBarEnabled = sp.getBoolean(PREF_TOOLBAR, false);
 		statusBarEnabled = sp.getBoolean(PREF_STATUSBAR, false);
