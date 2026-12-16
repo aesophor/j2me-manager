@@ -1,40 +1,41 @@
-# J2ME-Loader 
+# J2ME
 
-[![Crowdin](https://d322cqt584bo4o.cloudfront.net/j2me-loader/localized.svg)](https://crowdin.com/project/j2me-loader)
-[![GitHub release](https://img.shields.io/github/release/nikita36078/J2ME-Loader.svg)](https://github.com/nikita36078/J2ME-Loader/releases)
+A J2ME (Java 2 Micro Edition) runtime for Android. It translates feature phone `.jar` games and apps to DEX, so they run directly on Android's own runtime (ART), with no emulated phone or CPU.
 
-J2ME-Loader is a J2ME emulator for Android. It supports most 2D and 3D games (including Mascot Capsule 3D ones). Emulator has a virtual keyboard, individual settings for each application, scaling support.
-This project is a fork of [J2meLoader](https://github.com/NaikSoftware/J2meLoader).  
-Special thanks to [woesss](https://github.com/woesss), the author of [JL-Mod](https://github.com/woesss/JL-Mod), for creating open-source Mascot Capsule implementation, soundbank support and many other improvements.
+Fork of [J2ME-Loader](https://github.com/nikita36078/J2ME-Loader) with a new Flutter interface.
 
-System requirements: Android 5.0+  
-[4PDA discussion](https://4pda.to/forum/index.php?showtopic=824201)  
-[XDA-Developers](https://forum.xda-developers.com/android/apps-games/app-j2me-loader-t3777889)  
-[EmuGen wiki](https://emulation.gametechwiki.com/index.php/J2ME_Loader)  
-[Discord](https://discord.gg/Ag4rcpz)  
-[Automated builds](https://github.com/nikita36078/J2ME-Loader/releases/tag/continuous)
+<img src="screenshots/list.png" width="260" alt="Game list"> <img src="screenshots/grid.png" width="260" alt="Game grid"> <img src="screenshots/settings.png" width="260" alt="Per-game settings">
 
-<a href="https://play.google.com/store/apps/details?id=ru.playsoftware.j2meloader">
-<img src="https://play.google.com/intl/en_us/badges/images/generic/en_badge_web_generic.png" height="75"></a>
-<a href="https://f-droid.org/app/ru.playsoftware.j2meloader">
-<img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="75"></a>
+## What's different from J2ME-Loader
+- **New interface:** the launcher, settings, profiles, backup and key mapping are rebuilt in Flutter, with light, dark and black themes.
+- **Keyboard and gamepad:** move with the D-pad, type to search. On a gamepad, A confirms and Start is the left soft key.
+- **Android-style installer:** open a JAR in [File Manager](https://github.com/aesophor/file-manager) and an install popup appears on top of it. From other apps, the JAR opens in J2ME, which asks before installing.
+- **Custom fonts:** put `.ttf` or `.otf` files in the `fonts` folder and pick one per game.
+- **Better shortcuts:** a game opened from the home screen starts on a plain black screen, and quitting it doesn't bring back another game.
 
-## Compatibility
-[List of the tested Java Games (Touchscreen)](https://github.com/nikita36078/J2ME-Loader/wiki/List-of-Tested-Java-Games-(Touchscreen))  
-[List of the tested Java Games (Non Touchscreen)](https://github.com/nikita36078/J2ME-Loader/wiki/List-of-Tested-Java-Games-(Non-Touchscreen))  
-[List of the Java Games with Bugs](https://github.com/nikita36078/J2ME-Loader/wiki/List-of-Java-Games-with-Bugs)
+2D and 3D games (including Mascot Capsule), the virtual keyboard and per-game settings work as in J2ME-Loader.
+
+## How it works
+1. **Rewrite:** on install, [ASM](https://asm.ow2.io) patches the JAR's Java bytecode where J2ME and Android differ, such as text encoding, timers and resource loading.
+2. **Translate:** `dx` converts the patched classes to a DEX file, Android's bytecode format. This happens once per install.
+3. **Run:** the DEX is loaded into a separate process and ART runs it like any Android code. The J2ME APIs it calls (`javax.microedition.*` and some phone makers' own) are implemented in this app on top of Android's graphics, sound, input and storage.
 
 ## Tips
- - Enabling filtering in some cases can greatly reduce performance. Disable this option if game is too slow.
- - Image flickering issues can be fixed by enabling the "Immediate processing mode" option.
+- Game too slow? Turn off filtering.
+- Image flickering? Turn on "Immediate processing mode".
 
-## Screenshots
+## Build
+Needs JDK 21, the Android SDK and NDK, and Flutter. Runs on Android 7.0+.
 
-<img src="/screenshots/screen.jpg" width="288" height="512"> <img src="/screenshots/screen2.jpg" width="288" height="512">
-<img src="/screenshots/screen3.jpg" width="288" height="512"> <img src="/screenshots/screen4.jpg" width="288" height="512">
-* For more screenshots check out the [wiki](https://emulation.gametechwiki.com/index.php/J2ME_Loader#Screenshots)
+1. Run `git submodule update --init`.
+2. Set `flutter.sdk=/path/to/flutter` in `local.properties`, or have `flutter` on your `PATH`.
+3. Run `sh gradlew :app:assembleOpenDebug`.
+
+The APK is written to `app/build/outputs/apk/open/debug/`.
+
+## Credits
+- [J2ME-Loader](https://github.com/nikita36078/J2ME-Loader) by Nikita Shakarun, based on [J2meLoader](https://github.com/NaikSoftware/J2meLoader)
+- [JL-Mod](https://github.com/woesss/JL-Mod) by woesss: Mascot Capsule 3D, soundbanks and more
 
 ## License
-> Copyright 2017-2026 Nikita Shakarun.
-> Licensed under the [Apache License, Version 2.0.](http://www.apache.org/licenses/LICENSE-2.0)  
-> (See the [LICENSE](https://github.com/nikita36078/J2ME-Loader/blob/master/LICENSE) file for the whole license text.)
+Copyright 2017-2026 Nikita Shakarun. Licensed under the [Apache License 2.0](LICENSE).
