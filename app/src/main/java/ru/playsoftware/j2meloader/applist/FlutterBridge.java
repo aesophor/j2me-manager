@@ -107,6 +107,7 @@ public class FlutterBridge implements MethodChannel.MethodCallHandler {
 
 	/** Android strings the Flutter screens use, sent by resource name. */
 	private static final int[] STRINGS = {
+			R.string.app_name, R.string.applist_title, R.string.drawer_section_library, R.string.drawer_section_runtime,
 			R.string.action_context_shortcut, R.string.action_context_rename, R.string.action_settings,
 			R.string.action_reinstall, R.string.action_context_delete, R.string.search,
 			R.string.pref_app_sort_title, R.string.about, R.string.profiles, R.string.help,

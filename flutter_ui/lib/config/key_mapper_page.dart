@@ -10,7 +10,7 @@ typedef _Key = ({int code, String label, String desc});
 const List<List<_Key>> _navRows = [
   [
     (code: -13, label: 'A', desc: 'Game A'),
-    (code: 0, label: 'M', desc: 'Menu (emulator options)'),
+    (code: 0, label: 'M', desc: 'Menu (runtime options)'),
     (code: -14, label: 'B', desc: 'Game B'),
   ],
   [
@@ -138,7 +138,7 @@ class _KeyMapperPageState extends State<KeyMapperPage> with SingleTickerProvider
   bool get _hasMenu => _bindings.any((x) => x.j2me == _menuKey);
 
   /// Back without the menu key bound: warn, as the old screen did, since the game could then
-  /// never reach the emulator options.
+  /// never reach the runtime options.
   Future<void> _onPop(bool didPop, Object? _) async {
     if (didPop) return;
     if (_armed != null) {

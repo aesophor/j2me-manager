@@ -34,7 +34,7 @@ class AppDrawer extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(28, 18, 16, 10),
                     child: Text(
-                      'J2ME',
+                      bridge.s('app_name', 'J2ME'),
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
@@ -42,10 +42,10 @@ class AppDrawer extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const _Section('Library'),
+                  _Section(bridge.s('drawer_section_library', 'Library')),
                   _Row(
                     icon: Icons.videogame_asset_outlined,
-                    label: 'Games',
+                    label: bridge.s('applist_title', 'Applications'),
                     selected: true,
                     onTap: () => Navigator.pop(context),
                   ),
@@ -59,7 +59,7 @@ class AppDrawer extends StatelessWidget {
                     padding: EdgeInsets.symmetric(horizontal: 26, vertical: 8),
                     child: Divider(radius: BorderRadius.all(Radius.circular(4))),
                   ),
-                  const _Section('Emulator'),
+                  _Section(bridge.s('drawer_section_runtime', 'Runtime')),
                   _Row(
                     icon: Icons.settings_outlined,
                     label: bridge.s('action_settings'),
@@ -82,7 +82,7 @@ class AppDrawer extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
-                'J2ME ${bridge.version}',
+                '${bridge.s('app_name', 'J2ME')} ${bridge.version}',
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,

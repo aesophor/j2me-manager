@@ -217,7 +217,7 @@ class _HomeScreenState extends State<HomeScreen> {
             title: Row(
               children: [
                 const SizedBox(width: 10),
-                const Text('Games', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: -0.5)),
+                Text(b.s('applist_title', 'Applications'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: -0.5)),
                 const SizedBox(width: 8),
                 if (b.loaded && b.apps.isNotEmpty)
                   Container(

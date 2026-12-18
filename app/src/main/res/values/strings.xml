@@ -33,6 +33,11 @@
     <string name="action_context_shortcut">Add shortcut</string>
     <string name="action_reinstall">Reinstall</string>
     <string name="action_settings">Settings</string>
+    <!-- App list title, in the title bar and the drawer -->
+    <string name="applist_title">Applications</string>
+    <!-- Section headers of the drawer -->
+    <string name="drawer_section_library">Library</string>
+    <string name="drawer_section_runtime">Runtime</string>
     <string name="action_context_delete">Delete</string>
     <string name="action_context_rename">Rename</string>
     <string name="retry">retry</string>
@@ -302,7 +307,7 @@
     <string name="mapping_dialog_key_not_specified">not specified</string>
     <string name="mapping_dialog_title">Press a key</string>
     <string name="reset_mapping">Reset</string>
-    <string name="alert_map_menu">Menu key (M) is not assigned!\nThis may make it impossible to access the emulator options</string>
+    <string name="alert_map_menu">Menu key (M) is not assigned!\nThis may make it impossible to access the runtime options</string>
     <string name="save">Save</string>
 
     <string name="error_name">Enter name!</string>

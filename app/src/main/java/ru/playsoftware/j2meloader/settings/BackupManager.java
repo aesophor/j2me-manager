@@ -180,7 +180,7 @@ public class BackupManager {
 		try (ZipFile zip = new ZipFile(archive)) {
 			ZipEntry manifestEntry = zip.getEntry(MANIFEST_ENTRY);
 			if (manifestEntry == null) {
-				throw new IOException("Not a J2ME-Loader backup");
+				throw new IOException("Not a J2ME Manager backup");
 			}
 			Manifest manifest;
 			try (InputStream in = zip.getInputStream(manifestEntry);
@@ -188,7 +188,7 @@ public class BackupManager {
 				manifest = GSON.fromJson(reader, Manifest.class);
 			}
 			if (manifest == null || !FORMAT.equals(manifest.format)) {
-				throw new IOException("Not a J2ME-Loader backup");
+				throw new IOException("Not a J2ME Manager backup");
 			}
 			if (manifest.version < 1 || manifest.version > FORMAT_VERSION) {
 				throw new IOException("Unsupported backup version: " + manifest.version);
