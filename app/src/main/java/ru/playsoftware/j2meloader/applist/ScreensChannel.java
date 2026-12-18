@@ -96,8 +96,7 @@ public class ScreensChannel implements MethodChannel.MethodCallHandler {
 	};
 	/** Link lines of the About page, each "<BR>Label: <a href=...>text</a>". */
 	private static final int[] ABOUT_LINKS = {
-			R.string.about_github, R.string.about_discord, R.string.about_4pda, R.string.about_xda,
-			R.string.about_emugen_wiki, R.string.about_crowdin,
+			R.string.about_github, R.string.about_upstream,
 	};
 
 	private final FragmentActivity activity;
@@ -207,6 +206,7 @@ public class ScreensChannel implements MethodChannel.MethodCallHandler {
 			case "help" -> result.success(htmlRuns(activity.getString(R.string.help_message)));
 			case "licenses" -> result.success(htmlRuns(ContextHolder.getAssetAsString("licenses.html")));
 			case "openUrl" -> result.success(openUrl(call.argument("url")));
+			case "share" -> result.success(share(call.argument("text")));
 			default -> result.notImplemented();
 		}
 	}
@@ -401,9 +401,10 @@ public class ScreensChannel implements MethodChannel.MethodCallHandler {
 
 	private Map<String, Object> about() {
 		Map<String, Object> r = new HashMap<>();
-		r.put("version", activity.getString(R.string.version) + BuildConfig.VERSION_NAME);
+		r.put("version", "v" + BuildConfig.VERSION_NAME);
 		r.put("icon", appIcon());
-		r.put("description", htmlRuns(activity.getString(R.string.about_message)));
+		// The translations end with a <BR>: no empty line at the bottom of the card
+		r.put("description", htmlRuns(activity.getString(R.string.about_message).replaceAll("(?i)(<br>\\s*)+$", "")));
 		List<Map<String, String>> links = new ArrayList<>();
 		for (int resId : ABOUT_LINKS) {
 			Spanned sp = HtmlCompat.fromHtml(activity.getString(resId), HtmlCompat.FROM_HTML_MODE_LEGACY);
@@ -483,6 +484,19 @@ public class ScreensChannel implements MethodChannel.MethodCallHandler {
 			runs.add(last);
 		}
 		return runs;
+	}
+
+	private boolean share(String text) {
+		if (text == null) return false;
+		Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+				.putExtra(Intent.EXTRA_TEXT, text);
+		try {
+			activity.startActivity(Intent.createChooser(send, null));
+			return true;
+		} catch (ActivityNotFoundException e) {
+			Log.w(TAG, "No app to share with", e);
+			return false;
+		}
 	}
 
 	private boolean openUrl(String url) {

@@ -145,4 +145,7 @@ class ScreensBridge extends ChangeNotifier {
 
   /// Opened by an Android app (Intent.ACTION_VIEW); false if none can.
   Future<bool> openUrl(String url) async => (await _call<bool>('openUrl', {'url': url})) ?? false;
+
+  /// Android's share sheet with [text]; false if no app can take it.
+  Future<bool> share(String text) async => (await _call<bool>('share', {'text': text})) ?? false;
 }

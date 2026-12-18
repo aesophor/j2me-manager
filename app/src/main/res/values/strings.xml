@@ -13,15 +13,11 @@
     <string name="licenses">Licenses</string>
     <string name="profiles">Profiles</string>
     <string name="save_log">Save log</string>
-    <string name="about_message">This app allows you to launch J2ME apps and games on Android. It supports most 2D and 3D games (including Mascot Capsule 3D ones).&lt;BR></string>
+    <string name="about_message">Runs J2ME (Java 2 Micro Edition) apps and games on Android. They are translated to DEX and run on Android\'s own runtime. Most 2D and 3D games work, including Mascot Capsule 3D ones.&lt;BR></string>
     <string name="help_message">&#8226; Enabling filtering in some cases can greatly reduce performance. Disable this option if game is too slow.&lt;BR>&#8226; Image flickering issues can be fixed by enabling the "Immediate processing mode" option.</string>
-    <string name="about_discord" translatable="false">&lt;BR>Discord: &lt;a href="https://discord.gg/Ag4rcpz">discord.gg/Ag4rcpz&lt;/a></string>
-    <string name="about_github" translatable="false">&lt;BR>GitHub: &lt;a href="https://github.com/nikita36078/J2ME-Loader">github.com/nikita36078/J2ME-Loader&lt;/a></string>
-    <string name="about_emugen_wiki" translatable="false">&lt;BR>EmuGen Wiki: &lt;a href="https://emulation.gametechwiki.com/index.php/J2ME_Loader">emulation.gametechwiki.com/index.php/J2ME_Loader&lt;/a></string>
-    <string name="about_4pda" translatable="false">&lt;BR>4PDA: &lt;a href="https://4pda.to/forum/index.php?showtopic=824201">4pda.to/forum/index.php?showtopic=824201&lt;/a></string>
-    <string name="about_xda" translatable="false">&lt;BR>XDA: &lt;a href="https://forum.xda-developers.com/android/apps-games/app-j2me-loader-t3777889">forum.xda-developers.com/android/apps-games/app-j2me-loader-t3777889&lt;/a></string>
-    <string name="about_crowdin" translatable="false">&lt;BR>Crowdin (translation): &lt;a href="https://crowdin.com/project/j2me-loader">crowdin.com/project/j2me-loader&lt;/a></string>
-    <string name="about_copyright" translatable="false">&lt;BR>&lt;BR>Copyright 2017-2026 Nikita Shakarun</string>
+    <string name="about_github" translatable="false">&lt;BR>Explore GitHub Source Code: &lt;a href="https://github.com/aesophor/j2me-manager">github.com/aesophor/j2me-manager&lt;/a></string>
+    <string name="about_upstream" translatable="false">&lt;BR>Based on J2ME-Loader: &lt;a href="https://github.com/nikita36078/J2ME-Loader">github.com/nikita36078/J2ME-Loader&lt;/a></string>
+    <string name="about_copyright" translatable="false">J2ME Manager by @aesophor,&lt;BR>based on J2ME-Loader by @nikita36078.&lt;BR>&lt;BR>Copyright (C) 2026 aesophor&lt;BR>Copyright (C) 2017-2026 Nikita Shakarun&lt;BR>Licensed under Apache-2.0</string>
     <string name="author">Author: </string>
     <string name="version">Version: </string>
     <string name="no_data_for_display">No data</string>
